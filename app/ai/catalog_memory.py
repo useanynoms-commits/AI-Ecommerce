@@ -1,0 +1,148 @@
+"""A tiny, process-local memory map for fast product retrieval.
+
+The map stores only searchable catalog text and product IDs. Live product facts
+are fetched from the database after retrieval, so stock and prices stay current.
+"""
+from __future__ import annotations
+
+import math
+import re
+import threading
+import time
+from collections import Counter, defaultdict
+
+from app.models import models
+
+
+_TOKEN_RE = re.compile(r"[a-z0-9]+")
+_STOP = {
+    "a", "an", "and", "are", "about", "any", "best", "buy", "can", "do", "for",
+    "find", "get", "good", "great", "have", "i", "in", "is", "it", "looking",
+    "me", "my", "of", "on", "or", "please", "product", "products", "recommend",
+    "search", "show", "some", "suggest", "the", "these", "this", "to", "want", "with",
+}
+_SYNONYMS = {
+    "pants": ("trousers", "jeans", "chinos", "joggers"),
+    "trousers": ("pants", "jeans", "chinos"),
+    "jeans": ("denim", "pants", "trousers"),
+    "shirts": ("shirt", "tee", "tshirt", "polo"),
+    "shirt": ("shirts", "tee", "tshirt", "polo"),
+    "tees": ("tee", "tshirt", "shirt"),
+    "hoodies": ("hoodie", "sweatshirt"),
+    "sneakers": ("sneaker", "shoes", "trainers"),
+    "shoes": ("shoe", "sneaker", "boots", "loafers"),
+    "headphones": ("headphone", "earbuds"),
+    "earbuds": ("earbud", "headphones"),
+    "bags": ("bag", "backpack", "tote"),
+    "backpack": ("backpack", "bag"),
+}
+
+_LOCK = threading.RLock()
+_DOCS: list[dict] = []
+_POSTINGS: dict[str, set[int]] = {}
+_DOC_FREQ: dict[str, int] = {}
+_BUILT_AT = 0.0
+_TTL_SECONDS = 30.0
+
+
+def _tokens(value: str) -> list[str]:
+    return [token for token in _TOKEN_RE.findall((value or "").lower()) if token not in _STOP]
+
+
+def refresh(db) -> int:
+    """Rebuild the searchable map from current catalog rows."""
+    products = db.query(models.Product).all()
+    categories = {category.id: category.name for category in db.query(models.Category).all()}
+    docs = []
+    postings: dict[str, set[int]] = defaultdict(set)
+    doc_freq: Counter[str] = Counter()
+
+    for product in products:
+        name = product.name or ""
+        category = categories.get(product.category, "")
+        description = product.description or ""
+        fields = {
+            "name": Counter(_tokens(name)),
+            "category": Counter(_tokens(category)),
+            "description": Counter(_tokens(description[:1200])),
+        }
+        doc = {"id": product.id, "name": name.lower(), "category": category.lower(), "fields": fields}
+        docs.append(doc)
+        all_terms = set().union(*(field.keys() for field in fields.values()))
+        for term in all_terms:
+            postings[term].add(product.id)
+            doc_freq[term] += 1
+
+    with _LOCK:
+        global _DOCS, _POSTINGS, _DOC_FREQ, _BUILT_AT
+        _DOCS = docs
+        _POSTINGS = dict(postings)
+        _DOC_FREQ = dict(doc_freq)
+        _BUILT_AT = time.monotonic()
+    return len(docs)
+
+
+def invalidate() -> None:
+    with _LOCK:
+        global _BUILT_AT
+        _BUILT_AT = 0.0
+
+
+def search(db, query: str, k: int = 5) -> list[tuple[int, float]]:
+    """Return field-weighted BM25-like matches from the in-memory catalog."""
+    if time.monotonic() - _BUILT_AT > _TTL_SECONDS:
+        refresh(db)
+
+    with _LOCK:
+        docs = _DOCS
+        postings = _POSTINGS
+        doc_freq = _DOC_FREQ
+
+    query_terms = _tokens(query)
+    if not query_terms:
+        return []
+
+    expanded: list[tuple[str, float]] = []
+    seen: set[str] = set()
+    for term in query_terms:
+        if term not in seen:
+            expanded.append((term, 1.0))
+            seen.add(term)
+        for synonym in _SYNONYMS.get(term, ()):
+            if synonym not in seen:
+                expanded.append((synonym, 0.55))
+                seen.add(synonym)
+
+    candidate_ids: set[int] = set()
+    for term, _ in expanded:
+        candidate_ids.update(postings.get(term, ()))
+    if not candidate_ids:
+        return []
+
+    count = max(len(docs), 1)
+    scores: dict[int, float] = {}
+    by_id = {doc["id"]: doc for doc in docs}
+    field_weights = {"name": 4.0, "category": 3.0, "description": 1.0}
+    for product_id in candidate_ids:
+        doc = by_id.get(product_id)
+        if not doc:
+            continue
+        score = 0.0
+        for term, query_weight in expanded:
+            df = doc_freq.get(term, 0)
+            if not df:
+                continue
+            idf = math.log(1.0 + (count - df + 0.5) / (df + 0.5))
+            for field, weight in field_weights.items():
+                frequency = doc["fields"][field].get(term, 0)
+                if frequency:
+                    score += query_weight * weight * idf * (frequency / (frequency + 0.8))
+        phrase = " ".join(query_terms)
+        if phrase and phrase in doc["name"]:
+            score += 3.0
+        elif phrase and phrase in doc["category"]:
+            score += 1.5
+        if score > 0:
+            scores[product_id] = score
+
+    return sorted(scores.items(), key=lambda item: item[1], reverse=True)[:max(1, k)]

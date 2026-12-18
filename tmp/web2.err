@@ -1,0 +1,35 @@
+Browserslist: browsers data (caniuse-lite) is 7 months old. Please run:
+  npx update-browserslist-db@latest
+  Why you should do it regularly: https://github.com/browserslist/update-db#readme
+Warning: React does not recognize the `fetchPriority` prop on a DOM element. If you intentionally want it to appear in the DOM as a custom attribute, spell it as lowercase `fetchpriority` instead. If you accidentally passed it from a parent component, remove it from the DOM element.
+    at img
+    at a
+    at LinkWithRef (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-Z7SQORRT.mjs:10678:5)
+    at section
+    at FeaturedCarousel (E:/Ecommerce-AI/Ecommerce-App-main/frontend/src/components/FeaturedCarousel.jsx:15:29)
+    at div
+    at Home (E:/Ecommerce-AI/Ecommerce-App-main/frontend/src/pages/Home.jsx:26:42)
+    at WithComponentProps2 (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-Z7SQORRT.mjs:7418:19)
+    at RenderedRoute (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-Z7SQORRT.mjs:6358:26)
+    at Outlet (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-Z7SQORRT.mjs:7174:26)
+    at SsrDataProvider (E:/Ecommerce-AI/Ecommerce-App-main/frontend/src/lib/ssr-data.jsx:8:28)
+    at SiteLayout (E:/Ecommerce-AI/Ecommerce-App-main/frontend/app/routes/site.jsx:170:38)
+    at WithComponentProps2 (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-Z7SQORRT.mjs:7418:19)
+    at RenderedRoute (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-Z7SQORRT.mjs:6358:26)
+    at Outlet (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-Z7SQORRT.mjs:7174:26)
+    at main
+    at div
+    at BrandProvider (E:/Ecommerce-AI/Ecommerce-App-main/frontend/src/context/BrandContext.jsx:9:26)
+    at div
+    at Root (E:/Ecommerce-AI/Ecommerce-App-main/frontend/app/root.jsx:153:29)
+    at WithComponentProps2 (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-Z7SQORRT.mjs:7418:19)
+    at body
+    at html
+    at Layout (E:/Ecommerce-AI/Ecommerce-App-main/frontend/app/root.jsx:74:3)
+    at RenderedRoute (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-Z7SQORRT.mjs:6358:26)
+    at RenderErrorBoundary (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-Z7SQORRT.mjs:6264:5)
+    at DataRoutes2 (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-Z7SQORRT.mjs:7077:3)
+    at Router (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-Z7SQORRT.mjs:7183:13)
+    at StaticRouterProvider (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-Z7SQORRT.mjs:11399:3)
+    at RemixErrorBoundary (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-Z7SQORRT.mjs:10383:5)
+    at ServerRouter (file:///E:/Ecommerce-AI/Ecommerce-App-main/frontend/node_modules/react-router/dist/development/chunk-IXMWVLYF.mjs:67:3)

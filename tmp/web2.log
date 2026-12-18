@@ -1,0 +1,27 @@
+
+> ecommerce-frontend@0.1.0 dev
+> react-router dev --host 127.0.0.1 --port 5174 --strictPort
+
+  ⚠️  Future Flag Warning: Route middleware support is changing in React Router v8.
+     You can use the `future.v8_middleware` flag to opt in early.
+     -> https://reactrouter.com/v7/upgrading/future#futurev8_middleware
+  ⚠️  Future Flag Warning: Route module splitting behavior is changing in React Router v8.
+     You can use the `future.v8_splitRouteModules` flag to opt in early.
+     -> https://reactrouter.com/v7/upgrading/future#futurev8_splitroutemodules
+  ⚠️  Future Flag Warning: Vite Environment API usage is changing in React Router v8.
+     You can use the `future.v8_viteEnvironmentApi` flag to opt in early.
+     -> https://reactrouter.com/v7/upgrading/future#futurev8_viteenvironmentapi
+  ⚠️  Future Flag Warning: Request handling behavior is changing in React Router v8.
+     You can use the `future.v8_passThroughRequests` flag to opt in early.
+     -> https://reactrouter.com/v7/upgrading/future#futurev8_passthroughrequests
+  ⚠️  Future Flag Warning: Data request URL formats are changing in React Router v8.
+     You can use the `future.v8_trailingSlashAwareDataRequests` flag to opt in early.
+     -> https://reactrouter.com/v7/upgrading/future#futurev8_trailingslashawaredatarequests
+  ➜  Local:   http://127.0.0.1:5174/
+  ➜  press h + enter to show help
+2:27:03 am [vite] hmr update /src/components/ChatWidget.jsx, /src/index.css?direct
+2:27:28 am [vite] hmr update /app/root.jsx, /src/index.css?direct
+2:28:27 am [vite] hmr update /src/components/ChatWidget.jsx, /src/index.css?direct
+2:28:36 am [vite] hmr update /app/root.jsx, /src/index.css?direct
+2:30:06 am [vite] hmr update /src/components/ChatWidget.jsx, /src/index.css?direct
+2:30:14 am [vite] hmr update /app/root.jsx, /src/index.css?direct
