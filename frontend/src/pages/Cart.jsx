@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { useCartStore } from '../store/cart'
 import { Link, useNavigate } from 'react-router-dom'
-import { api } from '../api/client'
 import { formatPrice, errorMessage } from '../lib/format'
 import toast from 'react-hot-toast'
 
@@ -15,23 +14,26 @@ const Icon = {
 export default function Cart() {
   const navigate = useNavigate()
   const { items, fetch, update, remove } = useCartStore()
-  const [products, setProducts] = useState({})
 
   useEffect(() => { fetch() }, [])
-
-  useEffect(() => {
-    if (items.length === 0) return
-    Promise.all(items.map((i) => api.get(`/api/products/${i.product_id}`).then((r) => r.data))).then((arr) => {
-      const m = {}; arr.forEach((p) => (m[p.id] = p)); setProducts(m)
-    })
-  }, [items])
-
-  const subtotal = items.reduce((s, i) => s + (products[i.product_id]?.price || 0) * i.quantity, 0)
+  const productFor = (item) => item.product_stock == null ? null : ({
+    id: item.product_id,
+    name: item.product_name,
+    price: item.product_price,
+    stock: item.product_stock,
+    image_url: item.product_image_url,
+  })
+  const quantitiesByProduct = items.reduce((totals, item) => {
+    totals[item.product_id] = (totals[item.product_id] || 0) + item.quantity
+    return totals
+  }, {})
+  const stockIssues = items.filter((item) => item.product_stock == null || quantitiesByProduct[item.product_id] > item.product_stock)
+  const subtotal = items.reduce((s, i) => s + (i.product_price || 0) * i.quantity, 0)
   const totalItems = items.reduce((s, i) => s + i.quantity, 0)
 
-  const safeUpdate = async (id, qty, max) => {
-    if (qty > max) { toast.error(`Only ${max} in stock`); return }
-    try { await update(id, qty) } catch (e) { toast.error(errorMessage(e)) }
+  const safeUpdate = async (id, qty, max, current) => {
+    if (qty > max && qty >= current) { toast.error(`Only ${max} in stock`); return }
+    try { await update(id, qty) } catch (e) { toast.error(errorMessage(e)); await fetch().catch(() => {}) }
   }
 
   if (items.length === 0) {
@@ -56,8 +58,8 @@ export default function Cart() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-3">
           {items.map((i) => {
-            const p = products[i.product_id]
-            const max = p?.stock ?? 99
+            const p = productFor(i)
+            const max = p?.stock ?? 0
             const lineTotal = p ? p.price * i.quantity : 0
             const lowStock = p && p.stock > 0 && p.stock <= 5
             const outOfStock = p && p.stock <= 0
@@ -83,17 +85,22 @@ export default function Cart() {
                       Out of stock
                     </div>
                   )}
+                  {p && i.quantity > p.stock && p.stock > 0 && (
+                    <div className="block text-xs text-red-700 mt-1.5">Only {p.stock} available; reduce the quantity to continue.</div>
+                  )}
+                  {!p && <div className="block text-xs text-red-700 mt-1.5">This product is no longer available.</div>}
                 </div>
                 <div className="flex items-center bg-slate-100 rounded-lg">
                   <button
-                    onClick={() => safeUpdate(i.id, Math.max(1, i.quantity - 1), max)}
+                    onClick={() => safeUpdate(i.id, Math.max(1, i.quantity - 1), max, i.quantity)}
+                    disabled={outOfStock || !p || i.quantity <= 1}
                     className="w-8 h-8 hover:bg-slate-200 rounded-l-lg text-lg"
                     aria-label="Decrease"
                   >−</button>
                   <span className="w-10 text-center text-sm font-medium">{i.quantity}</span>
                   <button
-                    onClick={() => safeUpdate(i.id, i.quantity + 1, max)}
-                    disabled={i.quantity >= max}
+                    onClick={() => safeUpdate(i.id, i.quantity + 1, max, i.quantity)}
+                    disabled={!p || outOfStock || i.quantity >= max}
                     className="w-8 h-8 hover:bg-slate-200 rounded-r-lg text-lg disabled:opacity-30"
                     aria-label="Increase"
                   >+</button>
@@ -118,7 +125,8 @@ export default function Cart() {
               <span>Estimated total</span><span className="tabular-nums">{formatPrice(subtotal)}</span>
             </div>
           </div>
-          <button className="btn-gradient w-full mt-5 inline-flex items-center justify-center gap-2" onClick={() => navigate('/checkout')}>
+          {stockIssues.length > 0 && <p className="mt-4 text-sm text-red-700">Some cart items are unavailable or exceed current stock. Remove them or adjust quantities before checkout.</p>}
+          <button className="btn-gradient w-full mt-5 inline-flex items-center justify-center gap-2" disabled={stockIssues.length > 0} onClick={() => navigate('/checkout')}>
             Proceed to checkout <Icon.Arrow width="16" height="16" />
           </button>
           <div className="mt-4 pt-4 border-t text-xs text-slate-500 space-y-1.5">

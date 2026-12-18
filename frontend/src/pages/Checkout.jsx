@@ -67,7 +67,6 @@ const Icon = {
 export default function Checkout() {
   const navigate = useNavigate()
   const { items, fetch } = useCartStore()
-  const [products, setProducts] = useState({})
   const [loading, setLoading] = useState(false)
   const [coupon, setCoupon] = useState('')
   const [discount, setDiscount] = useState(0)
@@ -82,14 +81,19 @@ export default function Checkout() {
   })
 
   useEffect(() => { fetch() }, [])
-  useEffect(() => {
-    if (items.length === 0) return
-    Promise.all(items.map((i) => api.get(`/api/products/${i.product_id}`).then((r) => r.data))).then((arr) => {
-      const m = {}; arr.forEach((p) => (m[p.id] = p)); setProducts(m)
-    })
-  }, [items])
 
-  const subtotal = items.reduce((s, i) => s + (products[i.product_id]?.price || 0) * i.quantity, 0)
+  const productFor = (item) => item.product_stock == null ? null : ({
+    name: item.product_name,
+    price: item.product_price,
+    stock: item.product_stock,
+    image_url: item.product_image_url,
+  })
+  const quantitiesByProduct = items.reduce((totals, item) => {
+    totals[item.product_id] = (totals[item.product_id] || 0) + item.quantity
+    return totals
+  }, {})
+  const stockIssues = items.filter((item) => item.product_stock == null || quantitiesByProduct[item.product_id] > item.product_stock)
+  const subtotal = items.reduce((s, i) => s + (i.product_price || 0) * i.quantity, 0)
   const tax = Math.round(Math.max(0, subtotal - discount) * 0.0)  // placeholder if you want to add tax later
   const total = Math.max(0, subtotal - discount) + tax
 
@@ -106,7 +110,7 @@ export default function Checkout() {
     return exp > now
   })()
   const cvcOk = form.card_cvc.length === cvcLen
-  const formValid = form.full_name && form.address && form.city && form.zip && form.card_name && cardOk && expiryOk && cvcOk
+  const formValid = form.full_name && form.address && form.city && form.zip && form.card_name && cardOk && expiryOk && cvcOk && stockIssues.length === 0
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
   const blur = (k) => setTouched((t) => ({ ...t, [k]: true }))
@@ -153,10 +157,11 @@ export default function Checkout() {
         card_cvc: form.card_cvc,
         coupon_code: appliedCode || undefined,
       })
-      await fetch()
+      await fetch().catch(() => {})
       navigate(`/checkout/success?ref=${data.payment_ref}&total=${data.total_amount}&orders=${data.order_ids.length}`)
     } catch (e) {
       toast.error(errorMessage(e))
+      await fetch().catch(() => {})
     } finally {
       setLoading(false)
     }
@@ -184,6 +189,7 @@ export default function Checkout() {
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
         <form onSubmit={pay} className="lg:col-span-3 space-y-5">
+          {stockIssues.length > 0 && <div role="alert" className="card border border-red-200 bg-red-50 p-4 text-sm text-red-800">Stock changed for one or more items. Return to your cart, remove unavailable items or reduce quantities, then try again.</div>}
 
           {/* 1. Contact + delivery */}
           <section className="card p-6">
@@ -363,7 +369,7 @@ export default function Checkout() {
             <h2 className="font-semibold text-lg mb-4">Order summary</h2>
             <div className="space-y-3 max-h-72 overflow-y-auto pr-1 -mr-1">
               {items.map((i) => {
-                const p = products[i.product_id]
+                const p = productFor(i)
                 return (
                   <div key={i.id} className="flex items-center gap-3">
                     <div className="relative w-14 h-14 rounded-lg bg-slate-100 flex items-center justify-center overflow-hidden flex-shrink-0">

@@ -25,7 +25,8 @@ export default function Navbar() {
   }, [])
 
   useEffect(() => {
-    if (isAuthed()) fetchCart().catch(() => {})
+    // Guest carts also affect the quantity a shopper can still add.
+    fetchCart().catch(() => {})
   }, [user?.id])
 
   const closeMenu = () => setMobileOpen(false)

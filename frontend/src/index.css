@@ -198,8 +198,6 @@ img { display: block; max-width: 100%; }
 .admin-shell td, .admin-shell th { padding: 11px 10px; border-bottom: 1px solid #eee; text-align: left; }
 .admin-shell td { color: #42454a; font-size: 12px; }
 .auth-shell { min-height: min(720px, calc(100vh - 175px)); background: radial-gradient(ellipse at 12% 16%, rgba(255,255,255,.96), transparent 44%), linear-gradient(145deg, #fafaf9, #f1f1ef); }
-.auth-shell > .absolute { display: none; }
-.auth-shell .shine-wrap::before { display: none; }
 .auth-shell .auth-card-frame { padding: 1px; border: 1px solid rgba(255,255,255,.92); border-radius: 25px; background: linear-gradient(145deg, rgba(255,255,255,.96), rgba(214,215,216,.72)); box-shadow: 0 28px 80px rgba(28,30,34,.12), 0 2px 8px rgba(28,30,34,.04); }
 .auth-shell .auth-form-surface { border: 1px solid rgba(255,255,255,.88); border-radius: 24px; background: rgba(255,255,255,.72); box-shadow: inset 0 1px rgba(255,255,255,.96); -webkit-backdrop-filter: blur(30px) saturate(1.28); backdrop-filter: blur(30px) saturate(1.28); }
 
@@ -247,13 +245,65 @@ img { display: block; max-width: 100%; }
 .app-content-source[data-glass-copy] .site-header { position: static !important; }
 .chat-panel { border-color: rgba(220,220,218,.8) !important; box-shadow: var(--shadow-float) !important; }
 
-/* Neutralise legacy status utilities so the system stays monochrome. */
-[class*="text-emerald-"], [class*="text-green-"], [class*="text-amber-"], [class*="text-yellow-"], [class*="text-indigo-"], [class*="text-pink-"], [class*="text-violet-"], [class*="text-purple-"], [class*="text-orange-"] { color: #55585d !important; }
-[class*="bg-emerald-"], [class*="bg-green-"], [class*="bg-amber-"], [class*="bg-yellow-"], [class*="bg-indigo-"], [class*="bg-pink-"], [class*="bg-violet-"], [class*="bg-purple-"], [class*="bg-orange-"] { background-color: #f1f1ef !important; background-image: none !important; }
-[class*="border-emerald-"], [class*="border-green-"], [class*="border-amber-"], [class*="border-yellow-"], [class*="border-indigo-"], [class*="border-pink-"], [class*="border-violet-"], [class*="border-purple-"], [class*="border-orange-"] { border-color: #dededb !important; }
-[class*="from-emerald-"], [class*="from-green-"], [class*="from-amber-"], [class*="from-yellow-"], [class*="from-indigo-"], [class*="from-pink-"], [class*="from-violet-"], [class*="from-purple-"], [class*="from-orange-"] { --tw-gradient-from: #f4f4f2 !important; --tw-gradient-to: rgb(244 244 242 / 0) !important; }
-[class*="via-emerald-"], [class*="via-green-"], [class*="via-amber-"], [class*="via-yellow-"], [class*="via-indigo-"], [class*="via-pink-"], [class*="via-violet-"], [class*="via-purple-"], [class*="via-orange-"] { --tw-gradient-stops: var(--tw-gradient-from), #efefed, var(--tw-gradient-to) !important; }
-[class*="to-emerald-"], [class*="to-green-"], [class*="to-amber-"], [class*="to-yellow-"], [class*="to-indigo-"], [class*="to-pink-"], [class*="to-violet-"], [class*="to-purple-"], [class*="to-orange-"] { --tw-gradient-to: #e8e8e6 !important; }
+/* Keep translucent surfaces visibly glassy against a tinted page backdrop. */
+body {
+  background-color: var(--theme-background);
+  background-image:
+    radial-gradient(ellipse at 8% 4%, color-mix(in srgb, var(--theme-accent) 18%, transparent), transparent 42%),
+    radial-gradient(ellipse at 92% 24%, color-mix(in srgb, var(--theme-button) 12%, transparent), transparent 38%),
+    linear-gradient(145deg, color-mix(in srgb, var(--theme-background) 84%, white), var(--theme-section));
+  background-attachment: fixed;
+}
+
+.site-header {
+  background-color: color-mix(in srgb, var(--theme-header) 66%, transparent);
+  -webkit-backdrop-filter: blur(30px) saturate(1.6);
+  backdrop-filter: blur(30px) saturate(1.6);
+}
+
+.home-intro {
+  background:
+    radial-gradient(ellipse at 84% 24%, color-mix(in srgb, var(--theme-accent) 18%, transparent), transparent 34%),
+    linear-gradient(120deg, color-mix(in srgb, var(--theme-section) 74%, transparent), color-mix(in srgb, var(--theme-card) 58%, transparent));
+  -webkit-backdrop-filter: blur(22px) saturate(1.25);
+  backdrop-filter: blur(22px) saturate(1.25);
+}
+
+.product-card,
+.card {
+  background-color: color-mix(in srgb, var(--theme-card) 76%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  backdrop-filter: blur(18px) saturate(1.2);
+  box-shadow: 0 12px 36px rgba(35, 43, 55, .07), inset 0 1px rgba(255,255,255,.82);
+}
+
+.glass,
+.glass-surface {
+  border-color: rgba(255,255,255,.72);
+  background: linear-gradient(145deg, rgba(255,255,255,.58), rgba(220,232,244,.32));
+  box-shadow: 0 18px 52px rgba(35,43,55,.12), inset 0 1px rgba(255,255,255,.92);
+  -webkit-backdrop-filter: blur(28px) saturate(1.45);
+  backdrop-filter: blur(28px) saturate(1.45);
+}
+
+.auth-shell {
+  background:
+    radial-gradient(ellipse at 13% 18%, color-mix(in srgb, var(--theme-accent) 24%, transparent), transparent 42%),
+    radial-gradient(ellipse at 88% 78%, color-mix(in srgb, var(--theme-button) 15%, transparent), transparent 40%),
+    linear-gradient(145deg, color-mix(in srgb, var(--theme-background) 74%, white), color-mix(in srgb, var(--theme-section) 72%, white));
+}
+
+.auth-shell .auth-card-frame {
+  border-color: rgba(255,255,255,.74);
+  background: linear-gradient(145deg, rgba(255,255,255,.76), color-mix(in srgb, var(--theme-accent) 22%, rgba(255,255,255,.52)));
+  box-shadow: 0 32px 88px rgba(35,43,55,.18), 0 2px 10px rgba(35,43,55,.06);
+}
+
+.auth-shell .auth-form-surface {
+  background: linear-gradient(145deg, rgba(255,255,255,.62), rgba(230,238,247,.42));
+  -webkit-backdrop-filter: blur(34px) saturate(1.48);
+  backdrop-filter: blur(34px) saturate(1.48);
+}
 
 @keyframes skeleton-shift { to { background-position: -220% 0; } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }

@@ -54,7 +54,7 @@ class ProductBase(BaseModel):
 
 
 class ProductCreate(ProductBase):
-    pass
+    stock: int = Field(..., ge=0)
 
 
 class ProductRead(ProductBase):
@@ -67,7 +67,7 @@ class ProductRead(ProductBase):
 # ---------- ORDERS ----------
 class OrderCreate(BaseModel):
     product_id: int
-    quantity: int
+    quantity: int = Field(..., ge=1)
     address: str
 
 
@@ -142,6 +142,10 @@ class CartRead(BaseModel):
     user_id: int
     product_id: int
     quantity: int
+    product_name: Optional[str] = None
+    product_price: Optional[int] = None
+    product_stock: Optional[int] = None
+    product_image_url: Optional[str] = None
 
     class Config:
         from_attributes = True

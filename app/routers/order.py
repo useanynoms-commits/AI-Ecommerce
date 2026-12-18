@@ -1,9 +1,11 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import models
 from app.schemas import schemas
+from app.inventory import decrement_stock
 from .Oauth2 import getCurrentUser, require_roles
 
 router = APIRouter(prefix="/api/orders", tags=["Orders"])
@@ -46,7 +48,7 @@ def create_order(
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
     if product.stock < order.quantity:
-        raise HTTPException(status_code=400, detail="Not enough stock available")
+        raise HTTPException(status_code=409, detail=f"Only {product.stock} in stock.")
     new_order = models.Order(
         user_id=user.id,
         product_id=order.product_id,
@@ -55,7 +57,7 @@ def create_order(
         payment_status="pending",
         total_amount=product.price * order.quantity,
     )
-    product.stock = product.stock - order.quantity  # type: ignore[assignment]
+    decrement_stock(db, product.id, order.quantity)
     db.add(new_order)
     db.commit()
     db.refresh(new_order)
@@ -72,6 +74,26 @@ def update_order_status(
     order = db.query(models.Order).filter(models.Order.order_id == order_id).first()
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
+    if order.status == "cancelled" and payload.status != "cancelled":
+        raise HTTPException(status_code=409, detail="A cancelled order cannot be reopened. Create a new order instead.")
+    if payload.status == "cancelled" and order.status != "cancelled":
+        if order.status in {"shipped", "delivered"}:
+            raise HTTPException(status_code=409, detail="A shipped or delivered order cannot be cancelled as a stock return.")
+        transitioned = db.execute(
+            update(models.Order)
+            .where(models.Order.order_id == order_id, models.Order.status == order.status)
+            .values(status="cancelled")
+        )
+        if transitioned.rowcount != 1:
+            db.rollback()
+            raise HTTPException(status_code=409, detail="Order status changed. Refresh and try again.")
+        restored = db.execute(
+            update(models.Product)
+            .where(models.Product.id == order.product_id)
+            .values(stock=models.Product.stock + order.quantity)
+        )
+        if restored.rowcount != 1:
+            raise HTTPException(status_code=409, detail="The product no longer exists; inventory could not be restored.")
     order.status = payload.status
     if payload.tracking_number is not None:
         order.tracking_number = payload.tracking_number

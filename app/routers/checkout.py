@@ -9,6 +9,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
+from app.inventory import decrement_stock
 
 from app.database import get_db
 from app.models import models
@@ -98,15 +99,22 @@ def pay(
     if not cart_items:
         raise HTTPException(400, "Cart is empty")
 
-    # Recompute subtotal + verify stock
+    # Load all product rows once instead of querying once per cart line.
+    product_ids = {item.product_id for item in cart_items}
+    products_by_id = {
+        product.id: product
+        for product in db.query(models.Product).filter(models.Product.id.in_(product_ids)).all()
+    }
+
+    # Recompute subtotal + verify stock using the current catalog snapshot.
     subtotal = 0
     item_data = []
     for c in cart_items:
-        p = db.query(models.Product).filter(models.Product.id == c.product_id).first()
+        p = products_by_id.get(c.product_id)
         if not p:
             raise HTTPException(400, f"Product {c.product_id} no longer exists")
         if p.stock < c.quantity:
-            raise HTTPException(400, f"Only {p.stock} of '{p.name}' in stock (you have {c.quantity}).")
+            raise HTTPException(409, f"Only {p.stock} of '{p.name}' in stock (you have {c.quantity}).")
         subtotal += p.price * c.quantity
         item_data.append((c, p))
 
@@ -143,7 +151,7 @@ def pay(
             discount_amount=discount if first else 0,
             coupon_code=coupon_code,
         )
-        p.stock = p.stock - c.quantity  # type: ignore[assignment]
+        decrement_stock(db, p.id, c.quantity)
         db.add(order)
         db.flush()
         created_ids.append(order.order_id)

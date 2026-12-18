@@ -22,9 +22,18 @@ export default function ProductDetail() {
   const [adding, setAdding] = useState(false)
   const { isAuthed } = useAuthStore()
   const addToCart = useCartStore((s) => s.add)
+  const fetchCart = useCartStore((s) => s.fetch)
+  const cartQuantity = useCartStore((s) => s.items
+    .filter((item) => item.product_id === Number(id))
+    .reduce((total, item) => total + item.quantity, 0))
 
+  const refreshProduct = () => api.get(`/api/products/${id}`).then((r) => {
+    setProduct(r.data)
+    setQty((current) => Math.min(current, Math.max(1, r.data.stock || 1)))
+    return r.data
+  })
   const refresh = () => {
-    api.get(`/api/products/${id}`).then((r) => setProduct(r.data)).catch(() => {})
+    refreshProduct().catch(() => {})
     api.get(`/api/ratings/product/${id}/average`).then((r) => setAvg(r.data)).catch(() => {})
     api.get(`/api/comments/product/${id}`).then((r) => setComments(r.data)).catch(() => {})
   }
@@ -32,14 +41,20 @@ export default function ProductDetail() {
   useEffect(() => { pushRecentlyViewed(id) }, [id])
 
   const inStock = product && product.stock > 0
-  const maxQty = product?.stock || 1
+  const remainingForCustomer = Math.max(0, (product?.stock || 0) - cartQuantity)
+  const canAddToCart = inStock && remainingForCustomer > 0
+  const maxQty = remainingForCustomer || 1
 
   const onAddToCart = async () => {
+    if (!canAddToCart || adding) return
     setAdding(true)
     try {
       await addToCart(Number(id), qty)
       toast.success('Added to cart')
     } catch (e) {
+      if (e?.response?.status === 409) {
+        await Promise.all([refreshProduct().catch(() => {}), fetchCart().catch(() => {})])
+      }
       toast.error(errorMessage(e))
     } finally { setAdding(false) }
   }
@@ -104,7 +119,7 @@ export default function ProductDetail() {
             </span>
           </div>
 
-          {inStock && (
+          {canAddToCart && (
             <div className="product-detail__buy mt-6 flex items-center gap-3">
               <div className="flex items-center bg-slate-100 rounded-lg">
                 <button type="button" onClick={() => setQty((q) => Math.max(1, q - 1))} className="w-10 h-10 hover:bg-slate-200 rounded-l-lg text-lg">−</button>
@@ -117,10 +132,10 @@ export default function ProductDetail() {
               <button className="btn-secondary" onClick={onAddToWishlist} aria-label="Add to wishlist">♡</button>
             </div>
           )}
-          {!inStock && (
+          {!canAddToCart && (
             <div className="mt-6">
               <button disabled className="btn w-full bg-slate-200 text-slate-500 cursor-not-allowed">
-                Out of stock
+                {!inStock ? 'Out of stock' : 'All available units are in your cart'}
               </button>
             </div>
           )}

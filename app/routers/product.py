@@ -107,11 +107,18 @@ def update_product(
     product = db.query(models.Product).filter(models.Product.id == product_id).first()
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
+    search_content_changed = any(
+        getattr(product, field) != getattr(product_update, field)
+        for field in ("name", "description", "category")
+    )
     for field in ("name", "price", "description", "image_url", "category", "stock", "is_featured"):
         setattr(product, field, getattr(product_update, field))
     db.commit()
     db.refresh(product)
-    _safe_reindex(db)
+    # Inventory, price, image, and featured-flag edits do not affect text search
+    # or vector embeddings, so skip a full-catalog rebuild for those changes.
+    if search_content_changed:
+        _safe_reindex(db)
     return product
 
 

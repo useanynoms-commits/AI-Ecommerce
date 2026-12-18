@@ -31,7 +31,7 @@ def add_to_cart(
     if not product:
         raise HTTPException(status_code=404, detail="Product not found")
     if product.stock <= 0:
-        raise HTTPException(status_code=400, detail="Out of stock")
+        raise HTTPException(status_code=409, detail="This product is out of stock. Refresh the page to see current availability.")
 
     if user is None:
         sid = get_session_id(session_id)
@@ -39,24 +39,29 @@ def add_to_cart(
         current = int(cart.get(str(item.product_id), 0))
         desired = current + item.quantity
         if desired > product.stock:
-            raise HTTPException(status_code=400, detail=f"Only {product.stock} in stock (you already have {current} in cart).")
+            raise HTTPException(status_code=409, detail=f"Only {product.stock} in stock (you already have {current} in cart).")
         set_cart_quantity(sid, item.product_id, desired)
         return {"id": item.product_id, "user_id": 0, "product_id": item.product_id, "quantity": desired}
 
-    existing = (
+    existing_items = (
         db.query(models.Cart)
         .filter(models.Cart.user_id == user.id, models.Cart.product_id == item.product_id)
-        .first()
+        .order_by(models.Cart.id)
+        .all()
     )
-    desired = (existing.quantity if existing else 0) + item.quantity
+    current = sum(existing.quantity for existing in existing_items)
+    desired = current + item.quantity
     if desired > product.stock:
         raise HTTPException(
-            status_code=400,
-            detail=f"Only {product.stock} in stock (you already have {existing.quantity if existing else 0} in cart).",
+            status_code=409,
+            detail=f"Only {product.stock} in stock (you already have {current} in cart).",
         )
 
-    if existing:
+    if existing_items:
+        existing = existing_items[0]
         existing.quantity = desired  # type: ignore[assignment]
+        for duplicate in existing_items[1:]:
+            db.delete(duplicate)
         db.commit()
         db.refresh(existing)
         return existing
@@ -70,9 +75,42 @@ def add_to_cart(
 @router.get("", response_model=list[schemas.CartRead])
 def get_cart(db: Session = Depends(get_db), user=Depends(getOptionalCurrentUser), session_id: str | None = Header(default=None, alias="X-Session-Id")):
     if user is not None:
-        return db.query(models.Cart).filter(models.Cart.user_id == user.id).all()
+        rows = (
+            db.query(models.Cart, models.Product)
+            .outerjoin(models.Product, models.Product.id == models.Cart.product_id)
+            .filter(models.Cart.user_id == user.id)
+            .all()
+        )
+        return [_cart_snapshot(cart, product) for cart, product in rows]
     sid = get_session_id(session_id)
-    return [{"id": int(product_id), "user_id": 0, "product_id": int(product_id), "quantity": int(quantity)} for product_id, quantity in get_guest_cart(sid).items()]
+    guest_items = get_guest_cart(sid)
+    product_ids = [int(product_id) for product_id in guest_items]
+    products = {
+        product.id: product
+        for product in db.query(models.Product).filter(models.Product.id.in_(product_ids)).all()
+    } if product_ids else {}
+    return [
+        _cart_snapshot(
+            {"id": product_id, "user_id": 0, "product_id": product_id, "quantity": int(quantity)},
+            products.get(product_id),
+        )
+        for product_id, quantity in ((int(key), value) for key, value in guest_items.items())
+    ]
+
+
+def _cart_snapshot(cart, product):
+    """Return cart quantities with current catalog data in one API response."""
+    if isinstance(cart, dict):
+        result = dict(cart)
+    else:
+        result = {"id": cart.id, "user_id": cart.user_id, "product_id": cart.product_id, "quantity": cart.quantity}
+    result.update({
+        "product_name": product.name if product else None,
+        "product_price": product.price if product else None,
+        "product_stock": product.stock if product else None,
+        "product_image_url": product.image_url if product else None,
+    })
+    return result
 
 
 @router.put("/{cart_id}", response_model=schemas.CartRead)
@@ -89,7 +127,7 @@ def update_cart_item(
         if not product:
             raise HTTPException(status_code=404, detail="Cart item not found")
         if update.quantity > product.stock:
-            raise HTTPException(status_code=400, detail=f"Only {product.stock} in stock.")
+            raise HTTPException(status_code=409, detail=f"Only {product.stock} in stock.")
         if str(cart_id) not in get_guest_cart(sid):
             raise HTTPException(status_code=404, detail="Cart item not found")
         set_cart_quantity(sid, cart_id, update.quantity)
@@ -104,9 +142,11 @@ def update_cart_item(
     product = db.query(models.Product).filter(models.Product.id == item.product_id).first()
     if not product:
         raise HTTPException(status_code=404, detail="Product no longer exists")
-    if update.quantity > product.stock:
+    other_quantity = _reserved_qty_other_items(db, user.id, item.product_id, exclude_cart_id=item.id)
+    available_for_item = max(0, product.stock - other_quantity)
+    if update.quantity > available_for_item:
         raise HTTPException(
-            status_code=400, detail=f"Only {product.stock} in stock."
+            status_code=409, detail=f"Only {available_for_item} available after other units in your cart."
         )
     item.quantity = update.quantity  # type: ignore[assignment]
     db.commit()

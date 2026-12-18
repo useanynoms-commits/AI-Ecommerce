@@ -1,24 +1,37 @@
 import { ArrowUpRight, ShoppingBag, Sparkles } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { errorMessage, formatPrice } from '../lib/format'
 import { useCartStore } from '../store/cart'
+import { api } from '../api/client'
 
 export default function ProductCard({ p }) {
   const [imageFailed, setImageFailed] = useState(false)
   const [adding, setAdding] = useState(false)
-  const inStock = p.stock > 0
+  const [stock, setStock] = useState(p.stock)
+  useEffect(() => setStock(p.stock), [p.stock])
+  const inStock = stock > 0
+  const cartQuantity = useCartStore((s) => s.items
+    .filter((item) => item.product_id === Number(p.id))
+    .reduce((total, item) => total + item.quantity, 0))
+  const remainingForCustomer = Math.max(0, stock - cartQuantity)
+  const canAdd = inStock && remainingForCustomer > 0
   const addToCart = useCartStore((s) => s.add)
+  const fetchCart = useCartStore((s) => s.fetch)
 
   const handleAddToBag = async () => {
-    if (!inStock || adding) return
+    if (!canAdd || adding) return
 
     setAdding(true)
     try {
       await addToCart(Number(p.id), 1)
       toast.success('Added to your bag')
     } catch (error) {
+      if (error?.response?.status === 409) {
+        api.get(`/api/products/${p.id}`).then((response) => setStock(response.data.stock)).catch(() => {})
+        fetchCart().catch(() => {})
+      }
       toast.error(errorMessage(error))
     } finally {
       setAdding(false)
@@ -42,16 +55,16 @@ export default function ProductCard({ p }) {
         </div>
         <p className="product-card__description">{p.description || 'A considered essential for everyday.'}</p>
         <div className="product-card__actions">
-          <span className={`product-card__stock${inStock ? '' : ' product-card__stock--empty'}`}>{inStock ? 'Ready to ship' : 'Currently unavailable'}</span>
+          <span className={`product-card__stock${canAdd ? '' : ' product-card__stock--empty'}`}>{!inStock ? 'Currently unavailable' : canAdd ? 'Ready to ship' : 'All available units are in your bag'}</span>
           <button
             type="button"
             className="product-card__add"
             onClick={handleAddToBag}
-            disabled={!inStock || adding}
-            aria-label={inStock ? `Add ${p.name} to bag` : `${p.name} is sold out`}
+            disabled={!canAdd || adding}
+            aria-label={canAdd ? `Add ${p.name} to bag` : !inStock ? `${p.name} is sold out` : `All available ${p.name} units are in your bag`}
           >
             <ShoppingBag size={14} aria-hidden="true" />
-            {adding ? 'Adding…' : inStock ? 'Add to bag' : 'Sold out'}
+            {adding ? 'Adding…' : !inStock ? 'Sold out' : canAdd ? 'Add to bag' : 'In your bag'}
           </button>
         </div>
       </div>
