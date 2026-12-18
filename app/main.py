@@ -33,9 +33,20 @@ app = FastAPI(
     version="1.0.0",
 )
 
-# CORS — allow frontend dev servers and configurable origins
-origins_env = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:5174,http://localhost:3000")
-origins = [o.strip() for o in origins_env.split(",") if o.strip()]
+# CORS — include the deployed storefront plus local development and any extra
+# origins supplied by the hosting environment (for previews or custom domains).
+default_origins = [
+    "http://localhost:5173",
+    "http://localhost:5174",
+    "http://localhost:3000",
+    "https://ecomminutes.netlify.app",
+]
+configured_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
+origins = list(dict.fromkeys([*default_origins, *configured_origins]))
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
