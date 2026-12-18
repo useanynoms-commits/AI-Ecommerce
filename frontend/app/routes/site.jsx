@@ -1,7 +1,6 @@
 import { Outlet, useLoaderData } from 'react-router'
 import { SsrDataProvider } from '../../src/lib/ssr-data'
-
-const API_URL = (typeof process !== 'undefined' && (process.env.API_URL || process.env.VITE_API_URL)) || import.meta.env.VITE_API_URL || 'http://localhost:8000'
+import { API_URL } from '../../src/api/config'
 
 async function getJson(path, fallback) {
   try {

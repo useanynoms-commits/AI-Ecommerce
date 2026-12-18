@@ -6,8 +6,7 @@ import { Toaster } from 'react-hot-toast'
 import { DEFAULT_STORE_THEME, themeVariables } from '../src/lib/store-theme'
 import { BrandProvider } from '../src/context/BrandContext'
 import SiteFooter from '../src/components/SiteFooter'
-
-const API_URL = (typeof process !== 'undefined' && (process.env.API_URL || process.env.VITE_API_URL)) || import.meta.env.VITE_API_URL || 'http://localhost:8000'
+import { API_URL } from '../src/api/config'
 const DEFAULT_BRAND = { name: 'E-Commerce', logo_data_url: null }
 
 export async function loader() {

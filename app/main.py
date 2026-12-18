@@ -1,11 +1,12 @@
 import os
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 
-from .database import engine, SessionLocal
+from .database import engine
 from .models import models
 from .routers import (
     auth,
@@ -47,7 +48,10 @@ app.add_middleware(
 models.Base.metadata.create_all(bind=engine)
 # Add any missing columns for tables that existed before model changes
 from .migrate_db import migrate as _migrate_schema
-_migrate_schema(engine)
+if engine.dialect.name == "sqlite":
+    _migrate_schema(engine)
+else:
+    print(f"[migrate] automatic column migration skipped for {engine.dialect.name}; use a database migration")
 
 # Serve uploaded images
 uploads_dir = Path("uploads")
@@ -57,7 +61,12 @@ app.mount("/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
 
 @app.get("/health", tags=["Meta"])
 def health():
-    return {"status": "ok"}
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Database unavailable") from exc
+    return {"status": "ok", "database": "ok"}
 
 
 # Routers
@@ -79,15 +88,3 @@ app.include_router(theme.router)
 app.include_router(brand.router)
 
 
-@app.on_event("startup")
-def warm_ai_catalog_memory():
-    """Warm the local AI product retrieval map to speed up initial chat/search."""
-    from .ai import catalog_memory
-
-    db = SessionLocal()
-    try:
-        catalog_memory.refresh(db)
-    except Exception as exc:
-        print(f"[ai] catalog memory warm-up skipped: {exc}")
-    finally:
-        db.close()

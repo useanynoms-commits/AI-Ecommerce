@@ -10,6 +10,13 @@ SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL")
 if SQLALCHEMY_DATABASE_URL is None:
     raise ValueError("DATABASE_URL environment variable is not set")
 
+# Use Psycopg 3 consistently for hosted PostgreSQL URLs (including Neon).
+# SQLAlchemy otherwise defaults plain postgresql:// URLs to the Psycopg 2 driver.
+if SQLALCHEMY_DATABASE_URL.startswith(("postgres://", "postgresql://")):
+    SQLALCHEMY_DATABASE_URL = SQLALCHEMY_DATABASE_URL.replace(
+        "postgres://", "postgresql+psycopg://", 1
+    ).replace("postgresql://", "postgresql+psycopg://", 1)
+
 # SQLite needs check_same_thread=False so FastAPI can use it across threads
 connect_args = {}
 if SQLALCHEMY_DATABASE_URL.startswith("sqlite"):

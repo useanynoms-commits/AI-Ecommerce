@@ -66,7 +66,7 @@ Commit and push the project, including `netlify.toml`, `requirements.txt`, and t
 
 ### 2. Create a Neon database
 
-Create a PostgreSQL project on [Neon](https://neon.tech/) and copy its connection string. The API requirements include Psycopg 2 and Psycopg 3 drivers for PostgreSQL URLs from different providers, including Neon.
+Create a PostgreSQL project on [Neon](https://neon.tech/) and copy its connection string. The API uses Psycopg 3 for PostgreSQL connections, including Neon.
 
 ### 3. Deploy the API on Render
 
@@ -92,7 +92,7 @@ Add these environment variables in Render. Generate `SECRET_KEY` locally with `p
 | `ALGORITHM` | `HS256` |
 | `CORS_ORIGINS` | Add the Netlify site URL after step 4 |
 
-After deployment, note the API URL (for example, `https://your-api.onrender.com`) and confirm `/health` returns `{"status":"ok"}`.
+After deployment, note the API URL (for example, `https://your-api.onrender.com`) and confirm `/health` returns `{"status":"ok","database":"ok"}`.
 
 ### 4. Deploy the storefront on Netlify
 
@@ -147,7 +147,7 @@ The free plans are suitable for a demo or small project: Render services sleep w
    Configure the host's `PORT` and `VITE_API_URL`/`API_URL` as needed and ensure frontend server requests can reach the API. Route browser origins through HTTPS and permit that origin in backend CORS.
 5. Create an admin account using the instructions below, then sign in and add products/categories/coupons in Studio. Verify health, sign-in, product listing, checkout configuration, uploads, and logs before launch.
 
-This repository currently creates tables with `Base.metadata.create_all`; it does not provide a formal Alembic migration workflow. Back up the database before upgrading production data or changing models.
+The API creates missing tables with `Base.metadata.create_all`. Startup also applies simple missing-column changes to SQLite only; PostgreSQL schema changes need a database migration before deploying updated models. The project does not yet include Alembic. Back up production data before schema changes.
 
 ## Admin accounts
 
