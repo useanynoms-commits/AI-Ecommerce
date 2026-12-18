@@ -405,25 +405,35 @@ def run_agent(user_message: str, history: list[dict], db, user=None, llm_options
     if faq_answer:
         return {"reply": faq_answer, "sources": []}
 
-    # Add local catalog matches as grounded context while keeping the existing
-    # tool loop available for comparisons, follow-up searches, and other tasks.
-    products = []
-    if not _NON_CATALOG_INTENT.search(user_message):
-        products = rag.retrieve_products(db, user_message, k=8, fast=True)
+    # Catalog retrieval is local and deterministic. Preload a compact memory map
+    # before the model call so product discovery needs one Gemini round trip,
+    # instead of a tool-call request followed by a second answer request.
+    if _CATALOG_INTENT.search(user_message) and not _NON_CATALOG_INTENT.search(user_message):
+        products = rag.retrieve_products(db, user_message, k=5, fast=True)
+        if products:
+            context = rag.format_product_context(products)
+            catalog_prompt = (
+                SYSTEM_PROMPT
+                + "\n\n## Retrieved local catalog memory\n"
+                + context
+                + "\nUse these live catalog records to answer directly. Do not call tools for this request. "
+                + "Only mention the listed products, prices, and stock; keep the answer concise."
+            )
+            messages = [
+                {"role": "system", "content": catalog_prompt},
+                *history[-6:],
+                {"role": "user", "content": user_message},
+            ]
+            out = llm.chat(messages, temperature=0.2, max_tokens=256, **(llm_options or {}))
+            return {"reply": out.get("content") or "I found these items in the catalog.", "sources": _product_sources(products)}
 
     auth_note = f"\n\n[Context: user is logged in as {user.email} (id={user.id}).]" if user else "\n\n[Context: user is anonymous.]"
-    catalog_note = (
-        "\n\n## Retrieved local catalog records\n"
-        + rag.format_product_context(products[:8])
-        + "\nUse these current records when relevant. For complex requests, comparisons, or missing details, keep using the available catalog tools."
-        if products else ""
-    )
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT + auth_note + catalog_note},
+        {"role": "system", "content": SYSTEM_PROMPT + auth_note},
         *history[-6:],
         {"role": "user", "content": user_message},
     ]
-    sources = _product_sources(products)
+    sources = []
     llm_options = llm_options or {}
 
     for _ in range(5):  # max tool-call iterations
@@ -431,8 +441,7 @@ def run_agent(user_message: str, history: list[dict], db, user=None, llm_options
         tool_calls = out.get("tool_calls") or []
 
         if not tool_calls:
-            unique_sources = list({item["id"]: item for item in sources}.values())
-            return {"reply": out["content"] or "I'm not sure how to help with that — could you rephrase?", "sources": unique_sources[:8]}
+            return {"reply": out["content"] or "I'm not sure how to help with that — could you rephrase?", "sources": sources}
 
         # Append the assistant turn that requested tool calls
         messages.append({

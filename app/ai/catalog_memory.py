@@ -11,6 +11,9 @@ import threading
 import time
 from collections import Counter, defaultdict
 
+from sqlalchemy import event
+from sqlalchemy.orm import Session
+
 from app.models import models
 
 
@@ -94,6 +97,31 @@ def invalidate() -> None:
     with _LOCK:
         global _BUILT_AT
         _BUILT_AT = 0.0
+
+
+def _mark_catalog_mutations(session, flush_context, instances) -> None:
+    changed = any(
+        isinstance(item, (models.Product, models.Category))
+        for item in (*session.new, *session.dirty, *session.deleted)
+    )
+    if changed:
+        session.info["catalog_memory_changed"] = True
+
+
+def _refresh_after_commit(session) -> None:
+    if session.info.pop("catalog_memory_changed", False):
+        invalidate()
+
+
+def _clear_after_rollback(session) -> None:
+    session.info.pop("catalog_memory_changed", None)
+
+
+# Product and category changes from admin routes, scripts, and other database
+# sessions all mark this process-local index stale. The next RAG lookup rebuilds it.
+event.listen(Session, "before_flush", _mark_catalog_mutations)
+event.listen(Session, "after_commit", _refresh_after_commit)
+event.listen(Session, "after_rollback", _clear_after_rollback)
 
 
 def search(db, query: str, k: int = 5) -> list[tuple[int, float]]:

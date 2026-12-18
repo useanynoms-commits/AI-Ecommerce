@@ -9,16 +9,6 @@ from .Oauth2 import require_roles
 router = APIRouter(prefix="/api/categories", tags=["Categories"])
 
 
-def _refresh_catalog_memory(db: Session):
-    """Refresh searchable product text when category names change."""
-    try:
-        from app.ai import catalog_memory, embeddings
-        catalog_memory.refresh(db)
-        embeddings.invalidate_index()
-    except Exception as exc:
-        print(f"[categories] catalog refresh skipped: {exc}")
-
-
 @router.get("", response_model=list[schemas.CategoryRead])
 def list_categories(db: Session = Depends(get_db)):
     return db.query(models.Category).all()
@@ -42,7 +32,6 @@ def create_category(
     db.add(new_cat)
     db.commit()
     db.refresh(new_cat)
-    _refresh_catalog_memory(db)
     return new_cat
 
 
@@ -59,7 +48,6 @@ def update_category(
     cat.name = update.name  # type: ignore[assignment]
     db.commit()
     db.refresh(cat)
-    _refresh_catalog_memory(db)
     return cat
 
 
@@ -74,5 +62,4 @@ def delete_category(
         raise HTTPException(status_code=404, detail="Category not found")
     db.delete(cat)
     db.commit()
-    _refresh_catalog_memory(db)
     return None

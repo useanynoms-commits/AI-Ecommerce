@@ -16,8 +16,10 @@ load_dotenv()
 SETTING_KEY = "ai_provider_config"
 DEFAULT_GEMINI_MODEL = "auto"
 DEFAULT_GEMINI_FALLBACKS = [
-    "gemini-2.5-flash",
-    "gemini-2.5-pro",
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
 ]
 
 
