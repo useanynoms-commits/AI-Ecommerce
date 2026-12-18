@@ -200,7 +200,6 @@ _FAQ_PATTERNS = (
 )
 _NON_CATALOG_INTENT = re.compile(r"\b(order|tracking|track|coupon|discount|refund|return policy|shipping|delivery|payment|warranty|privacy)\b", re.I)
 _CATALOG_INTENT = re.compile(r"\b(find|show|search|looking for|recommend|suggest|need|want|sell|browse|product|products|buy|shop|price|cost|stock|available|in stock)\b", re.I)
-_COMPLEX_INTENT = re.compile(r"\b(and|or|under|below|above|between|less|more|compare|versus|vs|budget|cheapest|best|if|also)\b", re.I)
 
 
 def _fast_faq_answer(user_message: str) -> str | None:
@@ -406,43 +405,21 @@ def run_agent(user_message: str, history: list[dict], db, user=None, llm_options
     if faq_answer:
         return {"reply": faq_answer, "sources": []}
 
-    # Search even when the customer only names an item, such as "some tshirts".
-    # Complex requests retain tool access for follow-up searches and comparisons.
+    # Add local catalog matches as grounded context while keeping the existing
+    # tool loop available for comparisons, follow-up searches, and other tasks.
     products = []
     if not _NON_CATALOG_INTENT.search(user_message):
         products = rag.retrieve_products(db, user_message, k=8, fast=True)
-        if products and not _COMPLEX_INTENT.search(user_message) and len(user_message.split()) <= 12:
-            context = rag.format_product_context(products[:5])
-            catalog_prompt = (
-                SYSTEM_PROMPT
-                + "\n\n## Retrieved local catalog memory\n"
-                + context
-                + "\nUse these live catalog records to answer directly. Do not call tools for this request. "
-                + "Only mention the listed products, prices, and stock; keep the answer concise."
-            )
-            messages = [
-                {"role": "system", "content": catalog_prompt},
-                *history[-6:],
-                {"role": "user", "content": user_message},
-            ]
-            try:
-                out = llm.chat(messages, temperature=0.2, max_tokens=512, **(llm_options or {}))
-                reply = out.get("content")
-            except RuntimeError:
-                reply = None
-            if not reply:
-                reply = "Here are matching catalog items:\n" + "\n".join(
-                    f"- [{p.name}](#{p.id}) — ₹{p.price}, {'in stock' if p.stock > 0 else 'out of stock'}"
-                    for p in products[:5]
-                )
-            return {"reply": reply, "sources": _product_sources(products[:5])}
 
     auth_note = f"\n\n[Context: user is logged in as {user.email} (id={user.id}).]" if user else "\n\n[Context: user is anonymous.]"
+    catalog_note = (
+        "\n\n## Retrieved local catalog records\n"
+        + rag.format_product_context(products[:8])
+        + "\nUse these current records when relevant. For complex requests, comparisons, or missing details, keep using the available catalog tools."
+        if products else ""
+    )
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT + auth_note + (
-            "\n\nRetrieved catalog records for this request:\n" + rag.format_product_context(products)
-            if products else ""
-        )},
+        {"role": "system", "content": SYSTEM_PROMPT + auth_note + catalog_note},
         *history[-6:],
         {"role": "user", "content": user_message},
     ]
@@ -454,7 +431,8 @@ def run_agent(user_message: str, history: list[dict], db, user=None, llm_options
         tool_calls = out.get("tool_calls") or []
 
         if not tool_calls:
-            return {"reply": out["content"] or "I'm not sure how to help with that — could you rephrase?", "sources": list({s["id"]: s for s in sources}.values())[:8]}
+            unique_sources = list({item["id"]: item for item in sources}.values())
+            return {"reply": out["content"] or "I'm not sure how to help with that — could you rephrase?", "sources": unique_sources[:8]}
 
         # Append the assistant turn that requested tool calls
         messages.append({

@@ -15,37 +15,35 @@ from app.models import models
 
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
+_NORMALIZE = {
+    "tshirt": "shirt", "tshirts": "shirt", "tee": "shirt", "tees": "shirt",
+    "shirts": "shirt", "pant": "pants", "trousers": "pants", "jeans": "pants",
+    "hoodies": "hoodie", "sneakers": "shoe", "shoes": "shoe",
+    "headphones": "headphone", "earbuds": "earbud", "bags": "bag",
+    "laptops": "laptop", "watches": "watch",
+}
 _STOP = {
     "a", "an", "and", "are", "about", "any", "best", "buy", "can", "do", "for",
     "find", "get", "good", "great", "have", "i", "in", "is", "it", "looking",
     "me", "my", "of", "on", "or", "please", "product", "products", "recommend",
     "search", "show", "some", "suggest", "the", "these", "this", "to", "want", "with",
 }
-_NORMALIZE = {
-    "tshirt": "shirt", "tshirts": "shirt", "tee": "shirt", "tees": "shirt",
-    "shirts": "shirt", "pants": "trousers", "pant": "trousers",
-    "hoodies": "hoodie", "sneakers": "sneaker", "shoes": "shoe",
-    "headphones": "headphone", "earbuds": "earbud", "bags": "bag",
-    "laptops": "laptop", "watches": "watch",
-}
 _SYNONYMS = {
-    "pants": ("trousers", "jeans", "chinos", "joggers"),
-    "trousers": ("pants", "jeans", "chinos"),
-    "jeans": ("denim", "pants", "trousers"),
-    "shirts": ("shirt", "tee", "tshirt", "polo"),
-    "shirt": ("shirts", "tee", "tshirt", "polo"),
-    "tees": ("tee", "tshirt", "shirt"),
-    "hoodies": ("hoodie", "sweatshirt"),
-    "sneakers": ("sneaker", "shoes", "trainers"),
-    "shoes": ("shoe", "sneaker", "boots", "loafers"),
-    "headphones": ("headphone", "earbuds"),
-    "earbuds": ("earbud", "headphones"),
-    "bags": ("bag", "backpack", "tote"),
-    "backpack": ("backpack", "bag"),
+    "pants": ("trousers", "jeans", "denim", "chinos", "joggers"),
+    "shirt": ("tee", "tshirt", "polo", "henley"),
+    "hoodie": ("sweatshirt", "sweater"),
+    "shoe": ("sneaker", "boot", "trainer", "loafer"),
+    "sneaker": ("shoe", "trainer"),
+    "headphone": ("earbud",),
+    "earbud": ("headphone",),
+    "bag": ("backpack", "tote"),
+    "backpack": ("bag",),
 }
 
 _LOCK = threading.RLock()
+_REFRESH_LOCK = threading.Lock()
 _DOCS: list[dict] = []
+_DOCS_BY_ID: dict[int, dict] = {}
 _POSTINGS: dict[str, set[int]] = {}
 _DOC_FREQ: dict[str, int] = {}
 _BUILT_AT = 0.0
@@ -59,35 +57,37 @@ def _tokens(value: str) -> list[str]:
 
 def refresh(db) -> int:
     """Rebuild the searchable map from current catalog rows."""
-    products = db.query(models.Product).all()
-    categories = {category.id: category.name for category in db.query(models.Category).all()}
-    docs = []
-    postings: dict[str, set[int]] = defaultdict(set)
-    doc_freq: Counter[str] = Counter()
+    with _REFRESH_LOCK:
+        products = db.query(models.Product).all()
+        categories = {category.id: category.name for category in db.query(models.Category).all()}
+        docs = []
+        postings: dict[str, set[int]] = defaultdict(set)
+        doc_freq: Counter[str] = Counter()
 
-    for product in products:
-        name = product.name or ""
-        category = categories.get(product.category, "")
-        description = product.description or ""
-        fields = {
-            "name": Counter(_tokens(name)),
-            "category": Counter(_tokens(category)),
-            "description": Counter(_tokens(description[:1200])),
-        }
-        doc = {"id": product.id, "name": name.lower(), "category": category.lower(), "fields": fields}
-        docs.append(doc)
-        all_terms = set().union(*(field.keys() for field in fields.values()))
-        for term in all_terms:
-            postings[term].add(product.id)
-            doc_freq[term] += 1
+        for product in products:
+            name = product.name or ""
+            category = categories.get(product.category, "")
+            description = product.description or ""
+            fields = {
+                "name": Counter(_tokens(name)),
+                "category": Counter(_tokens(category)),
+                "description": Counter(_tokens(description[:1200])),
+            }
+            doc = {"id": product.id, "name": name.lower(), "category": category.lower(), "fields": fields}
+            docs.append(doc)
+            all_terms = set().union(*(field.keys() for field in fields.values()))
+            for term in all_terms:
+                postings[term].add(product.id)
+                doc_freq[term] += 1
 
-    with _LOCK:
-        global _DOCS, _POSTINGS, _DOC_FREQ, _BUILT_AT
-        _DOCS = docs
-        _POSTINGS = dict(postings)
-        _DOC_FREQ = dict(doc_freq)
-        _BUILT_AT = time.monotonic()
-    return len(docs)
+        with _LOCK:
+            global _DOCS, _DOCS_BY_ID, _POSTINGS, _DOC_FREQ, _BUILT_AT
+            _DOCS = docs
+            _DOCS_BY_ID = {doc["id"]: doc for doc in docs}
+            _POSTINGS = dict(postings)
+            _DOC_FREQ = dict(doc_freq)
+            _BUILT_AT = time.monotonic()
+        return len(docs)
 
 
 def invalidate() -> None:
@@ -103,6 +103,7 @@ def search(db, query: str, k: int = 5) -> list[tuple[int, float]]:
 
     with _LOCK:
         docs = _DOCS
+        by_id = _DOCS_BY_ID
         postings = _POSTINGS
         doc_freq = _DOC_FREQ
 
@@ -129,7 +130,6 @@ def search(db, query: str, k: int = 5) -> list[tuple[int, float]]:
 
     count = max(len(docs), 1)
     scores: dict[int, float] = {}
-    by_id = {doc["id"]: doc for doc in docs}
     field_weights = {"name": 4.0, "category": 3.0, "description": 1.0}
     for product_id in candidate_ids:
         doc = by_id.get(product_id)

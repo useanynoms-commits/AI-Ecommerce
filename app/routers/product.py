@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/products", tags=["Products"])
 
 
 def _safe_reindex(db: Session):
-    """Refresh the lightweight catalog and invalidate optional vectors."""
+    """Refresh fast catalog memory after product mutations."""
     try:
         from app.ai import catalog_memory, embeddings
         catalog_memory.refresh(db)

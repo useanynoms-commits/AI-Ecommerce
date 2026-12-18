@@ -7,6 +7,7 @@ from app.ai import catalog_memory, embeddings
 
 def retrieve_products(db, query: str, k: int = 5, *, fast: bool = False):
     """Retrieve from the warm catalog memory first; use vectors only when needed."""
+    # Search a wider in-memory candidate set before applying customer constraints.
     hits = catalog_memory.search(db, query, k=max(k * 4, 20))
     if not hits and not fast:
         hits = embeddings.search(db, query, k=k)
@@ -18,11 +19,10 @@ def retrieve_products(db, query: str, k: int = 5, *, fast: bool = False):
         .filter(models.Product.id.in_(list(id_to_score.keys())))
         .all()
     )
-    # Apply explicit price and availability constraints to current database values.
     ceiling = re.search(r"\b(?:under|below|less than|up to|at most)\s*(?:₹|rs\.?|inr|\$)?\s*([\d,]+(?:\.\d+)?)", query, re.I)
     if ceiling:
-        limit = float(ceiling.group(1).replace(",", ""))
-        products = [p for p in products if p.price <= limit]
+        max_price = float(ceiling.group(1).replace(",", ""))
+        products = [p for p in products if float(p.price or 0) <= max_price]
     if re.search(r"\b(?:in stock|available now)\b", query, re.I):
         products = [p for p in products if (p.stock or 0) > 0]
     products.sort(key=lambda p: (-id_to_score.get(p.id, 0), p.id))
