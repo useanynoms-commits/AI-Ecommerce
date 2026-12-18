@@ -34,7 +34,17 @@ img { display: block; max-width: 100%; }
 ::selection { background: #d7d7d4; color: var(--ink); }
 :focus-visible { outline: 3px solid #73777f; outline-offset: 3px; }
 
-.app-shell { min-height: 100vh; display: flex; flex-direction: column; }
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--theme-background);
+  background-image:
+    radial-gradient(ellipse at 8% 4%, color-mix(in srgb, var(--theme-accent) 18%, transparent), transparent 42%),
+    radial-gradient(ellipse at 92% 24%, color-mix(in srgb, var(--theme-button) 12%, transparent), transparent 38%),
+    linear-gradient(145deg, color-mix(in srgb, var(--theme-background) 84%, white), var(--theme-section));
+  background-attachment: fixed;
+}
 .app-content-source { min-height: 100vh; display: flex; flex: 1; flex-direction: column; }
 .page-frame { width: min(1240px, calc(100% - 64px)); margin-inline: auto; flex: 1; padding-block: 38px 80px; }
 .site-header { position: sticky; top: 0; z-index: 50; color: var(--ink); background: rgba(255,255,255,.78); border-bottom: 1px solid rgba(24,24,27,.075); -webkit-backdrop-filter: blur(24px) saturate(1.35); backdrop-filter: blur(24px) saturate(1.35); }
@@ -377,11 +387,33 @@ body {
 
 /* Store colors are supplied by the admin and rendered into the SSR shell. */
 body { background: var(--theme-background); }
-.site-header { background: color-mix(in srgb, var(--theme-header) 86%, transparent); }
-.site-header { background-color: color-mix(in srgb, var(--theme-header) 78%, rgba(255,255,255,.78)); background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.34) 0, rgba(255,255,255,.34) 2px, rgba(255,255,255,.08) 2px, rgba(255,255,255,.08) 17px, rgba(25,30,40,.035) 18px, transparent 21px), linear-gradient(180deg, rgba(255,255,255,.56), rgba(255,255,255,.2)); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5); box-shadow: 0 8px 28px rgba(34,38,46,.07), inset 0 1px rgba(255,255,255,.72); }
+.site-header {
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--theme-header) 70%, transparent),
+    color-mix(in srgb, var(--theme-header) 48%, var(--theme-section) 10%));
+  border-bottom-color: rgba(255,255,255,.48);
+  -webkit-backdrop-filter: blur(30px) saturate(1.55);
+  backdrop-filter: blur(30px) saturate(1.55);
+  box-shadow: 0 8px 28px rgba(34,38,46,.07), inset 0 1px rgba(255,255,255,.72);
+}
 .home-intro { background: linear-gradient(112deg, color-mix(in srgb, var(--theme-section) 74%, white), var(--theme-section) 58%, color-mix(in srgb, var(--theme-card) 86%, var(--theme-section))); }
 .feature-card { background: color-mix(in srgb, var(--theme-section) 82%, white); }
-.product-card, .card { background-color: var(--theme-card); }
+.product-card,
+.card {
+  border-color: color-mix(in srgb, white 70%, var(--theme-accent) 12%);
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--theme-card) 58%, transparent),
+    color-mix(in srgb, var(--theme-section) 34%, transparent));
+  -webkit-backdrop-filter: blur(24px) saturate(1.35);
+  backdrop-filter: blur(24px) saturate(1.35);
+  box-shadow: 0 16px 42px rgba(35,43,55,.09), inset 0 1px rgba(255,255,255,.88);
+}
+.product-card__image-link { background: transparent; }
+.product-card__image {
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--theme-section) 58%, transparent),
+    color-mix(in srgb, var(--theme-card) 36%, transparent));
+}
 .site-nav__link:hover, .site-nav__link.is-active { border-bottom-color: var(--theme-accent); }
 .chip:hover { border-color: var(--theme-accent); }
 .chip.bg-brand-600, .chip[class*="bg-brand-600"] { background: var(--theme-accent) !important; border-color: var(--theme-accent) !important; color: #fff !important; }
