@@ -5,9 +5,11 @@ import toast from 'react-hot-toast'
 import { errorMessage, formatPrice } from '../lib/format'
 import { useCartStore } from '../store/cart'
 import { api } from '../api/client'
+import { Skeleton } from './Skeleton'
 
 export default function ProductCard({ p }) {
-  const [imageFailed, setImageFailed] = useState(false)
+  const [failedImage, setFailedImage] = useState(null)
+  const [loadedImage, setLoadedImage] = useState(null)
   const [adding, setAdding] = useState(false)
   const [stock, setStock] = useState(p.stock)
   useEffect(() => setStock(p.stock), [p.stock])
@@ -25,7 +27,7 @@ export default function ProductCard({ p }) {
 
     setAdding(true)
     try {
-      await addToCart(Number(p.id), 1)
+      await addToCart(Number(p.id), 1, p)
       toast.success('Added to your bag')
     } catch (error) {
       if (error?.response?.status === 409) {
@@ -40,11 +42,14 @@ export default function ProductCard({ p }) {
 
   return (
     <article className="product-card">
-      <Link to={`/product/${p.id}`} className="product-card__image-link" aria-label={`View ${p.name}`}>
+      <Link to={`/product/${p.id}`} prefetch="intent" className="product-card__image-link" aria-label={`View ${p.name}`}>
         {p.is_featured && <span className="product-card__flag"><Sparkles size={12} /> Picked for you</span>}
         {!inStock && <span className="product-card__stock product-card__stock--empty">Sold out</span>}
         <div className="product-card__image">
-          {p.image_url && !imageFailed ? <img src={p.image_url} alt={p.name} loading="lazy" decoding="async" onError={() => setImageFailed(true)} /> : <div className="product-card__placeholder" aria-hidden="true"><span>{p.name?.trim()?.charAt(0)?.toLowerCase() || 'e'}</span></div>}
+          {p.image_url && failedImage !== p.image_url ? <>
+            {loadedImage !== p.image_url && <Skeleton className="product-image-skeleton" />}
+            <img src={p.image_url} alt={p.name} loading="lazy" decoding="async" onLoad={() => setLoadedImage(p.image_url)} onError={() => setFailedImage(p.image_url)} />
+          </> : <div className="product-card__placeholder" aria-hidden="true"><span>{p.name?.trim()?.charAt(0)?.toLowerCase() || 'e'}</span></div>}
           <span className="product-card__arrow" aria-hidden="true"><ArrowUpRight size={17} /></span>
         </div>
       </Link>

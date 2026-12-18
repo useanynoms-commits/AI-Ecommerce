@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import toast from 'react-hot-toast'
 import { api } from '../../api/client'
 import { formatPrice, errorMessage } from '../../lib/format'
+import { ProductSkeletons } from '../../components/Skeleton'
 
 const empty = { name: '', description: '', price: 0, image_url: '', category: '', stock: 0, is_featured: false }
 
@@ -17,6 +18,7 @@ function stockBadge(stock) {
 
 export default function AdminProducts() {
   const [products, setProducts] = useState([])
+  const [loading, setLoading] = useState(true)
   const [categories, setCategories] = useState([])
   const [form, setForm] = useState(empty)
   const [editingId, setEditingId] = useState(null)
@@ -27,7 +29,7 @@ export default function AdminProducts() {
   const [sort, setSort] = useState('newest')
   const [stockEdits, setStockEdits] = useState({}) // {productId: number}
 
-  const load = () => api.get('/api/products').then((r) => setProducts(r.data))
+  const load = () => api.get('/api/products').then((r) => setProducts(r.data)).catch((e) => toast.error(errorMessage(e))).finally(() => setLoading(false))
   useEffect(() => {
     load()
     api.get('/api/categories').then((r) => setCategories(r.data))
@@ -172,6 +174,7 @@ export default function AdminProducts() {
     [products]
   )
 
+  if (loading) return <ProductSkeletons count={8} />
   return (
     <div className="space-y-6">
       {/* Stat strip */}

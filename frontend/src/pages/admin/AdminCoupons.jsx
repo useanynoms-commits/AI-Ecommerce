@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { api } from '../../api/client'
 import { errorMessage } from '../../lib/format'
+import { ListSkeleton } from '../../components/Skeleton'
 
 const empty = {
   code: '',
@@ -16,10 +17,11 @@ const empty = {
 
 export default function AdminCoupons() {
   const [coupons, setCoupons] = useState([])
+  const [loading, setLoading] = useState(true)
   const [form, setForm] = useState(empty)
   const [editingId, setEditingId] = useState(null)
 
-  const load = () => api.get('/api/coupons').then((r) => setCoupons(r.data))
+  const load = () => api.get('/api/coupons').then((r) => setCoupons(r.data)).catch((e) => toast.error(errorMessage(e))).finally(() => setLoading(false))
   useEffect(() => { load() }, [])
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
@@ -61,6 +63,7 @@ export default function AdminCoupons() {
     catch (e) { toast.error(errorMessage(e)) }
   }
 
+  if (loading) return <ListSkeleton />
   return (
     <div className="space-y-6">
       <form onSubmit={submit} className="card p-4 grid grid-cols-1 md:grid-cols-2 gap-3">

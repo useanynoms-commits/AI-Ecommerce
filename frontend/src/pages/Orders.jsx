@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import { formatPrice } from '../lib/format'
 import { PackageCheck, Tag } from 'lucide-react'
+import { ListSkeleton } from '../components/Skeleton'
 
 const STAGES = ['pending', 'processing', 'shipped', 'delivered']
 
@@ -37,11 +38,17 @@ function StatusTimeline({ status }) {
 
 export default function Orders() {
   const [orders, setOrders] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const load = () => {
+    setLoading(true); setError(false)
+    api.get('/api/orders').then((r) => setOrders(r.data)).catch(() => setError(true)).finally(() => setLoading(false))
+  }
 
-  useEffect(() => {
-    api.get('/api/orders').then((r) => setOrders(r.data))
-  }, [])
+  useEffect(() => { load() }, [])
 
+  if (loading) return <ListSkeleton />
+  if (error) return <div role="alert">Could not load orders. <button className="btn-secondary" onClick={load}>Retry</button></div>
   if (orders.length === 0) return <p className="text-slate-500">No orders yet.</p>
 
   return (

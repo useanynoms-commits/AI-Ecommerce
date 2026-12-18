@@ -1,4 +1,5 @@
-import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData } from 'react-router'
+import { Links, Meta, Outlet, Scripts, ScrollRestoration, useLoaderData, useLocation, useNavigation } from 'react-router'
+import { useEffect } from 'react'
 import stylesheetUrl from '../src/index.css?url'
 import Navbar from '../src/components/Navbar'
 import ChatWidget from '../src/components/ChatWidget'
@@ -12,17 +13,18 @@ const DEFAULT_BRAND = { name: 'E-Commerce', logo_data_url: null }
 export async function loader() {
   try {
     const [themeResponse, brandResponse] = await Promise.all([
-      fetch(new URL('/api/theme', API_URL), { headers: { Accept: 'application/json' } }),
-      fetch(new URL('/api/brand', API_URL), { headers: { Accept: 'application/json' } }),
+      fetch(new URL('/api/theme', API_URL), { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(1200) }),
+      fetch(new URL('/api/brand', API_URL), { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(1200) }),
     ])
     const theme = themeResponse.ok ? { ...DEFAULT_STORE_THEME, ...(await themeResponse.json()).colors } : DEFAULT_STORE_THEME
     const brand = brandResponse.ok ? { ...DEFAULT_BRAND, ...(await brandResponse.json()) } : DEFAULT_BRAND
-    return { theme, brand }
+    return { theme, brand, settingsDeferred: !themeResponse.ok || !brandResponse.ok }
   } catch {}
-  return { theme: DEFAULT_STORE_THEME, brand: DEFAULT_BRAND }
+  return { theme: DEFAULT_STORE_THEME, brand: DEFAULT_BRAND, settingsDeferred: true }
 }
 
 export const links = () => [{ rel: 'stylesheet', href: stylesheetUrl }]
+export const shouldRevalidate = () => false
 
 export const meta = () => [
   { title: 'E-Commerce | Thoughtful finds for everyday life' },
@@ -52,14 +54,31 @@ export function Layout({ children }) {
 }
 
 export default function Root() {
-  const { theme = DEFAULT_STORE_THEME, brand = DEFAULT_BRAND } = useLoaderData() || {}
+  const { theme = DEFAULT_STORE_THEME, brand = DEFAULT_BRAND, settingsDeferred } = useLoaderData() || {}
+  const navigation = useNavigation()
+  const location = useLocation()
+  useEffect(() => {
+    if (!settingsDeferred) return
+    fetch(new URL('/api/theme', API_URL)).then((r) => r.ok ? r.json() : null).then((data) => {
+      if (data?.colors) {
+        const shell = document.querySelector('.app-shell')
+        for (const [key, value] of Object.entries(themeVariables(data.colors))) shell?.style.setProperty(key, value)
+      }
+    }).catch(() => {})
+    fetch(new URL('/api/brand', API_URL)).then((r) => r.ok ? r.json() : null).then((data) => {
+      if (data) window.dispatchEvent(new CustomEvent('store-brand-update', { detail: data }))
+    }).catch(() => {})
+  }, [settingsDeferred])
   return (
     <div className="app-shell" style={themeVariables(theme)}>
+      {navigation.state !== 'idle' && <div className="navigation-progress" role="status" aria-label="Loading page" />}
       <BrandProvider initialBrand={brand}>
         <div className="app-content-source" data-glass-source>
           <Navbar />
           <main className="page-frame">
-            <Outlet />
+            <div key={location.pathname} className="route-enter">
+              <Outlet />
+            </div>
           </main>
           <SiteFooter />
         </div>

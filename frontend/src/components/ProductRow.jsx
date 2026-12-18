@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api/client'
 import ProductCard from './ProductCard'
+import { ProductSkeletons } from './Skeleton'
 
 /**
  * Horizontal row of products. Loads from an arbitrary endpoint URL.
@@ -32,11 +33,7 @@ export default function ProductRow({ title, subtitle, url, params, products: ext
         </div>
       </div>
       {loading ? (
-        <div className="product-swipe-row product-swipe-row--loading">
-          {[...Array(4)].map((_, i) => (
-            <div key={i} className="card aspect-square bg-slate-100 animate-pulse" />
-          ))}
-        </div>
+        <ProductSkeletons row />
       ) : (
         <div className="product-swipe-row">
           {products.slice(0, 8).map((p) => <ProductCard key={p.id} p={p} />)}

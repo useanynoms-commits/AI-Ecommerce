@@ -4,6 +4,7 @@ import toast from 'react-hot-toast'
 import { api } from '../api/client'
 import { formatPrice, errorMessage } from '../lib/format'
 import { useCartStore } from '../store/cart'
+import { ListSkeleton } from '../components/Skeleton'
 
 function formatCardNumber(v) {
   const d = v.replace(/\D/g, '').slice(0, 19)
@@ -66,7 +67,7 @@ const Icon = {
 
 export default function Checkout() {
   const navigate = useNavigate()
-  const { items, fetch } = useCartStore()
+  const { items, fetch, clear, loaded, loadError, mutating } = useCartStore()
   const [loading, setLoading] = useState(false)
   const [coupon, setCoupon] = useState('')
   const [discount, setDiscount] = useState(0)
@@ -80,7 +81,7 @@ export default function Checkout() {
     card_name: '', card_number: '', card_expiry: '', card_cvc: '',
   })
 
-  useEffect(() => { fetch() }, [])
+  useEffect(() => { fetch().catch(() => {}) }, [])
 
   const productFor = (item) => item.product_stock == null ? null : ({
     name: item.product_name,
@@ -110,7 +111,7 @@ export default function Checkout() {
     return exp > now
   })()
   const cvcOk = form.card_cvc.length === cvcLen
-  const formValid = form.full_name && form.address && form.city && form.zip && form.card_name && cardOk && expiryOk && cvcOk && stockIssues.length === 0
+  const formValid = form.full_name && form.address && form.city && form.zip && form.card_name && cardOk && expiryOk && cvcOk && stockIssues.length === 0 && !mutating
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
   const blur = (k) => setTouched((t) => ({ ...t, [k]: true }))
@@ -157,7 +158,8 @@ export default function Checkout() {
         card_cvc: form.card_cvc,
         coupon_code: appliedCode || undefined,
       })
-      await fetch().catch(() => {})
+      clear()
+      fetch().catch(() => {})
       navigate(`/checkout/success?ref=${data.payment_ref}&total=${data.total_amount}&orders=${data.order_ids.length}`)
     } catch (e) {
       toast.error(errorMessage(e))
@@ -167,6 +169,10 @@ export default function Checkout() {
     }
   }
 
+  if (!loaded && items.length === 0) {
+    if (loadError) return <div role="alert">Could not load checkout. <button className="btn-secondary" onClick={() => fetch().catch(() => {})}>Retry</button></div>
+    return <ListSkeleton />
+  }
   if (items.length === 0) {
     return (
       <div className="text-center py-20">

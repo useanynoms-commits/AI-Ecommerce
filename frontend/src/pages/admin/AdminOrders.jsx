@@ -2,13 +2,22 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { api } from '../../api/client'
 import { formatPrice, errorMessage } from '../../lib/format'
+import { ListSkeleton } from '../../components/Skeleton'
 
 const STAGES = ['pending', 'processing', 'shipped', 'delivered', 'cancelled']
 
 export default function AdminOrders() {
   const [orders, setOrders] = useState([])
-  const load = () => api.get('/api/orders').then((r) => setOrders(r.data))
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
+  const load = () => {
+    setError(false)
+    return api.get('/api/orders').then((r) => setOrders(r.data)).catch(() => setError(true)).finally(() => setLoading(false))
+  }
   useEffect(() => { load() }, [])
+
+  if (loading) return <ListSkeleton />
+  if (error) return <div role="alert">Could not load orders. <button className="btn-secondary" onClick={load}>Retry</button></div>
 
   const updateStatus = async (orderId, status, tracking_number) => {
     try {

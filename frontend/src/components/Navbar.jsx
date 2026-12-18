@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Form, Link, NavLink, useNavigate } from 'react-router-dom'
 import { ArrowRight, Menu, Search, ShoppingBag, UserRound, X } from 'lucide-react'
 import { useAuthStore } from '../store/auth'
 import { useCartStore } from '../store/cart'
@@ -41,11 +41,11 @@ export default function Navbar() {
         <Link to="/" className="brand-lockup" aria-label="E-Commerce home" onClick={closeMenu}>
           {brand.logo_data_url ? <img className="brand-logo" src={brand.logo_data_url} alt="" /> : <span className="brand-wordmark">{brand.name}</span>}
         </Link>
-        <form className="store-search" action="/search" method="get" role="search">
+        <Form className="store-search" action="/search" method="get" role="search">
           <Search size={17} aria-hidden="true" />
           <input name="q" type="search" placeholder="Search the collection" aria-label="Search products" />
           <kbd>↵</kbd>
-        </form>
+        </Form>
         <div className="site-header__actions">
           <Link to={isAuthed() ? '/orders' : '/login'} className="icon-button account-action" aria-label={isAuthed() ? 'Your account and orders' : 'Sign in'}>
             <UserRound size={19} /><span className="action-label">{isAuthed() ? 'Account' : 'Sign in'}</span>

@@ -3,6 +3,7 @@ import { Brain, CheckCircle2, CircleAlert, LoaderCircle, ShieldCheck } from 'luc
 import toast from 'react-hot-toast'
 import { api } from '../../api/client'
 import { errorMessage } from '../../lib/format'
+import { ListSkeleton } from '../../components/Skeleton'
 
 const GEMINI_MODELS = [
   { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', detail: 'Recommended' },
@@ -154,7 +155,7 @@ export default function AdminAI() {
     }
   }
 
-  if (loading) return <div className="card flex items-center gap-2 p-6 text-slate-500"><LoaderCircle className="animate-spin" size={18} /> Loading AI settings…</div>
+  if (loading) return <ListSkeleton />
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">

@@ -3,6 +3,7 @@ import { useCartStore } from '../store/cart'
 import { Link, useNavigate } from 'react-router-dom'
 import { formatPrice, errorMessage } from '../lib/format'
 import toast from 'react-hot-toast'
+import { ListSkeleton } from '../components/Skeleton'
 
 const Icon = {
   Cart: (p) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" {...p}><circle cx="9" cy="21" r="1" /><circle cx="20" cy="21" r="1" /><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" /></svg>,
@@ -13,9 +14,9 @@ const Icon = {
 
 export default function Cart() {
   const navigate = useNavigate()
-  const { items, fetch, update, remove } = useCartStore()
+  const { items, fetch, update, remove, loaded, loadError, mutating } = useCartStore()
 
-  useEffect(() => { fetch() }, [])
+  useEffect(() => { fetch().catch(() => {}) }, [])
   const productFor = (item) => item.product_stock == null ? null : ({
     id: item.product_id,
     name: item.product_name,
@@ -36,6 +37,10 @@ export default function Cart() {
     try { await update(id, qty) } catch (e) { toast.error(errorMessage(e)); await fetch().catch(() => {}) }
   }
 
+  if (!loaded && items.length === 0) {
+    if (loadError) return <div role="alert">Could not load your cart. <button className="btn-secondary" onClick={() => fetch().catch(() => {})}>Retry</button></div>
+    return <ListSkeleton />
+  }
   if (items.length === 0) {
     return (
       <div className="text-center py-20 animate-fade-in">
@@ -93,14 +98,14 @@ export default function Cart() {
                 <div className="flex items-center bg-slate-100 rounded-lg">
                   <button
                     onClick={() => safeUpdate(i.id, Math.max(1, i.quantity - 1), max, i.quantity)}
-                    disabled={outOfStock || !p || i.quantity <= 1}
+                    disabled={i.pending || outOfStock || !p || i.quantity <= 1}
                     className="w-8 h-8 hover:bg-slate-200 rounded-l-lg text-lg"
                     aria-label="Decrease"
                   >−</button>
                   <span className="w-10 text-center text-sm font-medium">{i.quantity}</span>
                   <button
                     onClick={() => safeUpdate(i.id, i.quantity + 1, max, i.quantity)}
-                    disabled={!p || outOfStock || i.quantity >= max}
+                    disabled={i.pending || !p || outOfStock || i.quantity >= max}
                     className="w-8 h-8 hover:bg-slate-200 rounded-r-lg text-lg disabled:opacity-30"
                     aria-label="Increase"
                   >+</button>
@@ -108,7 +113,7 @@ export default function Cart() {
                 <div className="font-bold w-24 text-right tabular-nums">
                   {formatPrice(lineTotal)}
                 </div>
-                <button className="text-slate-300 hover:text-red-600 transition" onClick={() => remove(i.id)} aria-label="Remove from cart">
+                <button disabled={i.pending} className="text-slate-300 hover:text-red-600 transition" onClick={() => remove(i.id).catch((e) => toast.error(errorMessage(e)))} aria-label="Remove from cart">
                   <Icon.Trash width="16" height="16" />
                 </button>
               </div>
@@ -126,7 +131,7 @@ export default function Cart() {
             </div>
           </div>
           {stockIssues.length > 0 && <p className="mt-4 text-sm text-red-700">Some cart items are unavailable or exceed current stock. Remove them or adjust quantities before checkout.</p>}
-          <button className="btn-gradient w-full mt-5 inline-flex items-center justify-center gap-2" disabled={stockIssues.length > 0} onClick={() => navigate('/checkout')}>
+          <button className="btn-gradient w-full mt-5 inline-flex items-center justify-center gap-2" disabled={stockIssues.length > 0 || mutating} onClick={() => navigate('/checkout')}>
             Proceed to checkout <Icon.Arrow width="16" height="16" />
           </button>
           <div className="mt-4 pt-4 border-t text-xs text-slate-500 space-y-1.5">

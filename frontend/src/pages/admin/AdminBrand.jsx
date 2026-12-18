@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ListSkeleton } from '../../components/Skeleton'
 import toast from 'react-hot-toast'
 import { api } from '../../api/client'
 
@@ -59,7 +60,7 @@ export default function AdminBrand() {
       <div><h1>My Brand</h1><p>Set the name and logo shoppers see across your store.</p></div>
       <div className="appearance-actions"><button type="button" className="btn-secondary" onClick={discard} disabled={saving || loading}>Discard changes</button><button type="button" className="btn-primary" onClick={save} disabled={saving || loading || !brand.name.trim()}>{saving ? 'Saving…' : 'Save brand'}</button></div>
     </header>
-    {loading ? <p>Loading brand settings…</p> : <section className="brand-settings-card">
+    {loading ? <ListSkeleton /> : <section className="brand-settings-card">
       <label className="brand-field">Brand name<input type="text" maxLength={80} value={brand.name} onChange={(event) => setBrand((current) => ({ ...current, name: event.target.value }))} placeholder="Your store name" /></label>
       <div className="brand-logo-row">
         <div><h2>Logo</h2><p>PNG, JPG, or SVG · up to 900 KB</p></div>

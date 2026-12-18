@@ -3,6 +3,7 @@ import toast from 'react-hot-toast'
 import { api } from '../../api/client'
 import { applyStoreTheme, DEFAULT_STORE_THEME, THEME_FIELDS } from '../../lib/store-theme'
 import { useBrand } from '../../context/BrandContext'
+import { ListSkeleton } from '../../components/Skeleton'
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, Number(value)))
 
@@ -87,7 +88,7 @@ export default function AdminCustomization() {
       <div><p className="appearance-kicker">Store settings</p><h1>Store appearance</h1><p>Adjust color, see the live preview, then save your changes.</p></div>
       <div className="appearance-actions"><button className="btn-secondary" type="button" onClick={cancel} disabled={saving}>Discard changes</button><button className="btn-primary" type="button" onClick={save} disabled={loading || saving}>{saving ? 'Saving…' : 'Save appearance'}</button></div>
     </header>
-    {loading ? <p>Loading appearance settings…</p> : <>
+    {loading ? <ListSkeleton /> : <>
       <div className="appearance-preview"><div className="appearance-preview__bar"><span className="appearance-preview__brand">{brand.logo_data_url ? <img src={brand.logo_data_url} alt="" /> : brand.name}</span><span>Discover　 Shop all　 Bag</span></div><div className="appearance-preview__body"><div><h2>Make everyday easier.</h2><p>Clear choices, considered essentials.</p><button type="button">Explore the collection　→</button></div><div className="appearance-preview__glass">A soft glass surface</div></div></div>
       <div className="appearance-grid">{THEME_FIELDS.map(({ key, label, help }) => {
         const color = hsl[key]

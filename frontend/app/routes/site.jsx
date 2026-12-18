@@ -4,7 +4,7 @@ import { API_URL } from '../../src/api/config'
 
 async function getJson(path, fallback) {
   try {
-    const response = await fetch(new URL(path, API_URL), { headers: { Accept: 'application/json' } })
+    const response = await fetch(new URL(path, API_URL), { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(1200) })
     if (!response.ok) return fallback
     return await response.json()
   } catch {
@@ -18,16 +18,16 @@ export async function loader({ request }) {
   const canonical = new URL(path, url.origin).toString()
   if (path === '/') {
     const [products, featured, categories, coupons] = await Promise.all([
-      getJson('/api/products?limit=50', []),
-      getJson('/api/products?featured=true&limit=6', []),
-      getJson('/api/categories', []),
+      getJson('/api/products?limit=50', null),
+      getJson('/api/products?featured=true&limit=6', null),
+      getJson('/api/categories', null),
       getJson('/api/coupons/available', []),
     ])
     return { kind: 'home', path, canonical, home: { products, featured, categories, coupons } }
   }
   if (path === '/search') {
     const q = url.searchParams.get('q') || ''
-    const results = q ? await getJson(`/api/search/products?q=${encodeURIComponent(q)}`, []) : []
+    const results = q ? await getJson(`/api/search/products?q=${encodeURIComponent(q)}`, null) : []
     return { kind: 'search', path, canonical: new URL('/search', url.origin).toString(), search: { q, results } }
   }
   const productMatch = path.match(/^\/product\/(\d+)\/?$/)
@@ -40,6 +40,18 @@ export async function loader({ request }) {
     ])
     return { kind: 'product', path, canonical, product: { product, average, comments } }
   }
+  return { kind: 'page', path, canonical }
+}
+
+// Client navigation can render the destination immediately. Its components load
+// the data independently and show their own placeholders while requests run.
+export function clientLoader({ request }) {
+  const url = new URL(request.url)
+  const path = url.pathname
+  const canonical = new URL(path, url.origin).toString()
+  if (path === '/') return { kind: 'home', path, canonical, home: { products: null, featured: null, categories: null, coupons: null } }
+  if (path === '/search') return { kind: 'search', path, canonical, search: { q: url.searchParams.get('q') || '', results: null } }
+  if (/^\/product\/\d+\/?$/.test(path)) return { kind: 'product', path, canonical, product: { product: null } }
   return { kind: 'page', path, canonical }
 }
 

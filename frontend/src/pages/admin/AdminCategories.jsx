@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
 import { api } from '../../api/client'
 import { errorMessage } from '../../lib/format'
+import { ListSkeleton } from '../../components/Skeleton'
 
 export default function AdminCategories() {
   const [categories, setCategories] = useState([])
+  const [loading, setLoading] = useState(true)
   const [name, setName] = useState('')
 
-  const load = () => api.get('/api/categories').then((r) => setCategories(r.data))
+  const load = () => api.get('/api/categories').then((r) => setCategories(r.data)).catch((e) => toast.error(errorMessage(e))).finally(() => setLoading(false))
   useEffect(() => { load() }, [])
 
   const submit = async (e) => {
@@ -21,6 +23,7 @@ export default function AdminCategories() {
     catch (e) { toast.error(errorMessage(e)) }
   }
 
+  if (loading) return <ListSkeleton />
   return (
     <div className="space-y-4">
       <form onSubmit={submit} className="card p-4 flex gap-2">

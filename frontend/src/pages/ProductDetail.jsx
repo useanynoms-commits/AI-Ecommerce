@@ -7,15 +7,18 @@ import { useAuthStore } from '../store/auth'
 import { useCartStore } from '../store/cart'
 import { pushRecentlyViewed } from '../lib/recentlyViewed'
 import ProductRow from '../components/ProductRow'
+import { ProductDetailSkeleton, Skeleton } from '../components/Skeleton'
 import { useSsrData } from '../lib/ssr-data'
 
 export default function ProductDetail() {
   const { id } = useParams()
   const initial = useSsrData()?.product
   const [product, setProduct] = useState(initial?.product || null)
+  const [productError, setProductError] = useState(false)
   const [avg, setAvg] = useState(initial?.average || { average: 0, count: 0 })
   const [comments, setComments] = useState(initial?.comments || [])
   const [imageFailed, setImageFailed] = useState(null)
+  const [loadedImage, setLoadedImage] = useState(null)
   const [newComment, setNewComment] = useState('')
   const [rating, setRating] = useState(5)
   const [qty, setQty] = useState(1)
@@ -29,15 +32,32 @@ export default function ProductDetail() {
 
   const refreshProduct = () => api.get(`/api/products/${id}`).then((r) => {
     setProduct(r.data)
+    setProductError(false)
     setQty((current) => Math.min(current, Math.max(1, r.data.stock || 1)))
     return r.data
   })
   const refresh = () => {
-    refreshProduct().catch(() => {})
+    refreshProduct().catch(() => setProductError(true))
     api.get(`/api/ratings/product/${id}/average`).then((r) => setAvg(r.data)).catch(() => {})
     api.get(`/api/comments/product/${id}`).then((r) => setComments(r.data)).catch(() => {})
   }
-  useEffect(refresh, [id])
+  useEffect(() => {
+    const controller = new AbortController()
+    const options = { signal: controller.signal }
+    setProductError(false)
+    api.get(`/api/products/${id}`, options).then(({ data }) => {
+      if (controller.signal.aborted) return
+      setProduct(data)
+      setQty((current) => Math.min(current, Math.max(1, data.stock || 1)))
+    }).catch(() => { if (!controller.signal.aborted) setProductError(true) })
+    api.get(`/api/ratings/product/${id}/average`, options).then(({ data }) => {
+      if (!controller.signal.aborted) setAvg(data)
+    }).catch(() => {})
+    api.get(`/api/comments/product/${id}`, options).then(({ data }) => {
+      if (!controller.signal.aborted) setComments(data)
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [id])
   useEffect(() => { pushRecentlyViewed(id) }, [id])
 
   const inStock = product && product.stock > 0
@@ -49,7 +69,7 @@ export default function ProductDetail() {
     if (!canAddToCart || adding) return
     setAdding(true)
     try {
-      await addToCart(Number(id), qty)
+      await addToCart(Number(id), qty, product)
       toast.success('Added to cart')
     } catch (e) {
       if (e?.response?.status === 409) {
@@ -78,7 +98,9 @@ export default function ProductDetail() {
     catch (e) { toast.error(errorMessage(e)) }
   }
 
-  if (!product) return <p className="text-slate-500">Loading…</p>
+  const currentProduct = product && String(product.id) === String(id)
+  if (!currentProduct && productError) return <div role="alert">Could not load this product. <button className="btn-secondary" onClick={refresh}>Retry</button></div>
+  if (!currentProduct) return <ProductDetailSkeleton />
 
   const structuredData = {
     '@context': 'https://schema.org',
@@ -96,7 +118,10 @@ export default function ProductDetail() {
       <div className="product-detail__layout grid grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,.95fr)] gap-6 lg:gap-10">
         <div className="product-detail__image card aspect-square w-full min-w-0 overflow-hidden bg-gradient-to-br from-slate-50 to-slate-100 flex items-center justify-center">
           {product.image_url && product.image_url !== imageFailed ? (
-            <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" onError={() => setImageFailed(product.image_url)} />
+            <>
+              {loadedImage !== product.image_url && <Skeleton className="detail-image-skeleton" />}
+              <img src={product.image_url} alt={product.name} className="w-full h-full object-cover" onLoad={() => setLoadedImage(product.image_url)} onError={() => setImageFailed(product.image_url)} />
+            </>
           ) : (
             <span className="product-detail__image-fallback" aria-hidden="true">{product.name?.trim()?.charAt(0)?.toLowerCase() || 'e'}</span>
           )}

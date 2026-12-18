@@ -3,15 +3,17 @@ import { ArrowRight, ArrowUpRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { formatPrice } from '../lib/format'
+import { Skeleton } from './Skeleton'
 
 export default function FeaturedCarousel({ initialItems }) {
   const [items, setItems] = useState(initialItems || [])
   const [idx, setIdx] = useState(0)
   const [failedImages, setFailedImages] = useState({})
+  const [loading, setLoading] = useState(!initialItems)
 
   useEffect(() => {
-    if (initialItems?.length) return
-    api.get('/api/products', { params: { featured: true, limit: 6 } }).then((r) => setItems(r.data)).catch(() => {})
+    if (initialItems) return
+    api.get('/api/products', { params: { featured: true, limit: 6 } }).then((r) => setItems(r.data)).catch(() => {}).finally(() => setLoading(false))
   }, [])
 
   useEffect(() => {
@@ -20,6 +22,7 @@ export default function FeaturedCarousel({ initialItems }) {
     return () => clearInterval(timer)
   }, [items])
 
+  if (loading) return <section className="feature-card" role="status" aria-label="Loading featured product"><div className="skeleton-detail-copy"><Skeleton className="skeleton-line" /><Skeleton className="skeleton-line skeleton-line--short" /><Skeleton className="skeleton-line skeleton-line--button" /></div><Skeleton className="skeleton-detail-image" /></section>
   if (!items.length) return null
   const product = items[idx]
 

@@ -5,6 +5,7 @@ import FeaturedCarousel from '../components/FeaturedCarousel'
 import ProductRow from '../components/ProductRow'
 import CouponStrip from '../components/CouponStrip'
 import ProductFilters from '../components/ProductFilters'
+import { HomeSkeleton, ProductSkeletons } from '../components/Skeleton'
 import { getRecentlyViewed } from '../lib/recentlyViewed'
 import { filterProducts } from '../lib/filterProducts'
 import { useSsrData } from '../lib/ssr-data'
@@ -14,26 +15,44 @@ export default function Home() {
   const [products, setProducts] = useState(initial?.products || [])
   const [categories, setCategories] = useState(initial?.categories || [])
   const [activeCat, setActiveCat] = useState(null)
-  const [loading, setLoading] = useState(!initial)
+  const [loading, setLoading] = useState(!initial?.products)
+  const [hasLoaded, setHasLoaded] = useState(Boolean(initial?.products))
   const [recent, setRecent] = useState([])
+  const [coupons, setCoupons] = useState(initial?.coupons || [])
   const [minPrice, setMinPrice] = useState('')
   const [maxPrice, setMaxPrice] = useState('')
   const [sort, setSort] = useState('relevance')
   const visibleProducts = filterProducts(products, { minPrice, maxPrice, sort })
-  const coupons = initial?.coupons || []
+  useEffect(() => {
+    if (initial?.coupons) return
+    api.get('/api/coupons/available').then((r) => setCoupons(r.data)).catch(() => {})
+  }, [])
 
   useEffect(() => {
-    if (initial) return
+    if (initial?.categories) return
     api.get('/api/categories').then((r) => setCategories(r.data)).catch(() => {})
   }, [])
 
   useEffect(() => {
-    if (initial && activeCat === null) return
+    if (initial?.products && activeCat === null) {
+      setProducts(initial.products)
+      setLoading(false)
+      setHasLoaded(true)
+      return
+    }
     setLoading(true)
+    const controller = new AbortController()
     const params = activeCat ? { category: activeCat } : {}
-    api.get('/api/products', { params })
+    api.get('/api/products', { params, signal: controller.signal })
       .then((r) => setProducts(r.data))
-      .finally(() => setLoading(false))
+      .catch(() => { if (!controller.signal.aborted) setProducts([]) })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false)
+          setHasLoaded(true)
+        }
+      })
+    return () => controller.abort()
   }, [activeCat])
 
   useEffect(() => {
@@ -43,8 +62,10 @@ export default function Home() {
       .then((arr) => setRecent(arr.filter(Boolean)))
   }, [])
 
+  if (loading && !hasLoaded) return <HomeSkeleton />
+
   return (
-    <div className="home-page animate-fade-in">
+    <div className="home-page">
       <CouponStrip coupons={coupons} />
       <FeaturedCarousel initialItems={initial?.featured} />
 
@@ -80,9 +101,7 @@ export default function Home() {
         <div className="section-heading section-heading--catalog"><div><h2>{activeCat ? 'Products in this category' : 'Shop all products'}</h2></div><span>{visibleProducts.length ? `${visibleProducts.length} products` : ''}</span></div>
       <ProductFilters minPrice={minPrice} maxPrice={maxPrice} sort={sort} onMinPrice={setMinPrice} onMaxPrice={setMaxPrice} onSort={setSort} />
       {loading ? (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {[...Array(8)].map((_, i) => <div key={i} className="card aspect-[3/4] skeleton" />)}
-        </div>
+        <ProductSkeletons count={8} />
       ) : visibleProducts.length === 0 ? (
         <div className="text-center py-20 card">
           <p className="text-slate-500">No products match these filters. Adjust the price range to see more.</p>

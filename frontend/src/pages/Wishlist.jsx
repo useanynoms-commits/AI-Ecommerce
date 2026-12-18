@@ -5,13 +5,19 @@ import toast from 'react-hot-toast'
 import { formatPrice, errorMessage } from '../lib/format'
 import { useCartStore } from '../store/cart'
 import { Heart } from 'lucide-react'
+import { ListSkeleton, Skeleton } from '../components/Skeleton'
 
 export default function Wishlist() {
   const [items, setItems] = useState([])
   const [products, setProducts] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState(false)
   const addToCart = useCartStore((s) => s.add)
 
-  const load = () => api.get('/api/wishlist').then((r) => setItems(r.data))
+  const load = () => {
+    setError(false)
+    return api.get('/api/wishlist').then((r) => setItems(r.data)).catch(() => setError(true)).finally(() => setLoading(false))
+  }
   useEffect(() => { load() }, [])
 
   useEffect(() => {
@@ -32,13 +38,15 @@ export default function Wishlist() {
 
   const moveToCart = async (i) => {
     try {
-      await addToCart(i.product_id, 1)
+      await addToCart(i.product_id, 1, products[i.product_id])
       await api.delete(`/api/wishlist/${i.product_id}`)
       toast.success('Moved to cart')
       load()
     } catch (e) { toast.error(errorMessage(e)) }
   }
 
+  if (loading) return <ListSkeleton />
+  if (error) return <div role="alert">Could not load saved items. <button className="btn-secondary" onClick={load}>Retry</button></div>
   if (items.length === 0) {
     return (
       <div className="text-center py-20 animate-fade-in">
@@ -62,9 +70,9 @@ export default function Wishlist() {
                 {p?.image_url ? <img src={p.image_url} alt="" className="w-full h-full object-cover" /> : '📦'}
               </Link>
               <div className="flex-1 min-w-0">
-                <Link to={`/product/${i.product_id}`} className="font-medium hover:text-brand-700 line-clamp-1">
+                {!(i.product_id in products) ? <Skeleton className="skeleton-line" /> : <Link to={`/product/${i.product_id}`} className="font-medium hover:text-brand-700 line-clamp-1">
                   {p?.name || `Product #${i.product_id}`}
-                </Link>
+                </Link>}
                 <div className="text-sm text-brand-600 font-semibold">{p && formatPrice(p.price)}</div>
               </div>
               <button

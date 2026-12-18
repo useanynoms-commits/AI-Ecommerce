@@ -3,6 +3,7 @@ import { Search as SearchIcon, Sparkles } from 'lucide-react'
 import { api } from '../api/client'
 import ProductCard from '../components/ProductCard'
 import ProductFilters from '../components/ProductFilters'
+import { ProductSkeletons } from '../components/Skeleton'
 import { filterProducts } from '../lib/filterProducts'
 import { useSsrData } from '../lib/ssr-data'
 
@@ -10,7 +11,7 @@ export default function Search() {
   const initial = useSsrData()?.search
   const [q, setQ] = useState(initial?.q || '')
   const [results, setResults] = useState(initial?.results || [])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(Boolean(initial?.q && !initial?.results))
   const [semantic, setSemantic] = useState(false)
   const [minPrice, setMinPrice] = useState('')
   const [maxPrice, setMaxPrice] = useState('')
@@ -18,18 +19,19 @@ export default function Search() {
   const visibleResults = filterProducts(results, { minPrice, maxPrice, sort })
 
   useEffect(() => {
-    if (!q.trim()) { setResults([]); return }
-    if (initial?.q === q && !semantic) return
+    if (!q.trim()) { setResults([]); setLoading(false); return }
+    if (initial?.q === q && Array.isArray(initial?.results) && !semantic) { setLoading(false); return }
+    setLoading(true)
+    const controller = new AbortController()
     const timer = setTimeout(() => {
-      setLoading(true)
       const request = semantic
-        ? api.post('/api/ai/semantic-search', { query: q, limit: 20 })
-        : api.get('/api/search/products', { params: { q } })
-      request.then((response) => setResults(response.data))
-        .catch(() => setResults([]))
-        .finally(() => setLoading(false))
+        ? api.post('/api/ai/semantic-search', { query: q, limit: 20 }, { signal: controller.signal })
+        : api.get('/api/search/products', { params: { q }, signal: controller.signal })
+      request.then((response) => { if (!controller.signal.aborted) setResults(response.data) })
+        .catch(() => { if (!controller.signal.aborted) setResults([]) })
+        .finally(() => { if (!controller.signal.aborted) setLoading(false) })
     }, 260)
-    return () => clearTimeout(timer)
+    return () => { clearTimeout(timer); controller.abort() }
   }, [q, semantic])
 
   return (
@@ -60,9 +62,7 @@ export default function Search() {
         {!q.trim() ? (
           <div className="search-empty"><SearchIcon size={22} /><p>Enter a product name, or describe the feel, fit, or use you want.</p></div>
         ) : loading ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" aria-label="Loading search results">
-            {[...Array(4)].map((_, index) => <div key={index} className="card aspect-[3/4] skeleton" />)}
-          </div>
+          <ProductSkeletons />
         ) : visibleResults.length === 0 ? (
           <div className="search-empty"><p>No matches yet. Try a shorter phrase or a different search.</p></div>
         ) : (
