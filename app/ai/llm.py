@@ -130,7 +130,7 @@ def list_models(db=None, *, api_key_override: Optional[str] = None) -> list[dict
             GEMINI_MODELS_URL,
             headers={"x-goog-api-key": api_key},
             params={"pageSize": 1000},
-            timeout=5,
+            timeout=20,
         )
         response.raise_for_status()
         payload = response.json()
@@ -159,7 +159,6 @@ def _auto_candidates(db=None, *, api_key_override: Optional[str] = None, configu
             available = {item["id"] for item in list_models(db, api_key_override=api_key_override)}
             _MODEL_CACHE[api_key_override] = (now, available)
         except RuntimeError:
-            _MODEL_CACHE[api_key_override] = (now, set())
             available = set()
     preferred = list(dict.fromkeys([*AUTO_MODEL_PREFERENCE, *(configured or [])]))
     if available:
@@ -247,12 +246,7 @@ def chat(
         if selected_model == "auto":
             candidates = _auto_candidates(db, api_key_override=selected_key, configured=selected_fallbacks)
         else:
-            live_candidates = _auto_candidates(
-                db,
-                api_key_override=selected_key,
-                configured=[selected_model, *(selected_fallbacks or [])],
-            )
-            candidates = list(dict.fromkeys([selected_model, *live_candidates, *GEMINI_FALLBACK_MODELS]))
+            candidates = list(dict.fromkeys([selected_model, *(selected_fallbacks or [])]))
         failures = []
         for candidate in candidates[:3]:
             try:
