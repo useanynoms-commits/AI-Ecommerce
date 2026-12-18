@@ -66,7 +66,7 @@ Commit and push the project, including `netlify.toml`, `requirements.txt`, and t
 
 ### 2. Create a Neon database
 
-Create a PostgreSQL project on [Neon](https://neon.tech/) and copy its connection string. The API requirements include `psycopg2-binary` for PostgreSQL connections.
+Create a PostgreSQL project on [Neon](https://neon.tech/) and copy its connection string. The API requirements include Psycopg 2 and Psycopg 3 drivers for PostgreSQL URLs from different providers, including Neon.
 
 ### 3. Deploy the API on Render
 

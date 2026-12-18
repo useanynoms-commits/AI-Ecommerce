@@ -88,3 +88,5 @@ Desktop.ini
 # Uploaded images
 uploads/
 frontend/.netlify/
+.neon
+node_modules/
