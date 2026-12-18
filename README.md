@@ -35,7 +35,7 @@ npm run build
 Set-Location ..
 ```
 
-The example `.env` is ready for local use; no extra configuration is needed to start the app. It uses a local SQLite database and a local-only signing key. Do not use the example key for a public deployment. Redis and AI credentials are optional.
+The example `.env` is ready for local use; no extra configuration is needed to start the app. It uses a local SQLite database and a local-only signing key. Do not use the example key for a public deployment. The base requirements install only what the API needs to start. Redis/Celery workers and local semantic-search packages are optional; install them when needed with `python -m pip install -r requirements-services.txt` and `python -m pip install -r requirements-ai.txt`.
 
 ### 2. Start the API and storefront
 
@@ -79,6 +79,8 @@ Create a Render **Web Service** from the repository with these settings:
 | Build Command | `pip install -r requirements.txt` |
 | Start Command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
 | Instance Type | Free |
+
+The base requirements intentionally omit the large local embedding stack to keep the free API deployment smaller. Product search falls back to keyword matching without those packages. Install `requirements-ai.txt` only when deploying on a host with enough disk and memory for PyTorch and Sentence Transformers.
 
 Add these environment variables in Render. Generate `SECRET_KEY` locally with `python -c "import secrets; print(secrets.token_urlsafe(48))"`; use this new value for deployment, not the local example key.
 

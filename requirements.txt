@@ -6,14 +6,7 @@ passlib[bcrypt]
 python-jose[cryptography]
 python-dotenv
 python-multipart
-celery
-redis
 email-validator
-# AI / RAG
 httpx
-groq
-sentence-transformers
-faiss-cpu
-numpy
 psycopg2-binary
 psycopg[binary]

@@ -3,6 +3,8 @@
 Uses 'all-MiniLM-L6-v2' (384 dim, ~80MB) which is free, fast, and runs on CPU.
 Heavy deps are imported lazily so the API starts without them.
 """
+from __future__ import annotations
+
 import os
 import threading
 from pathlib import Path
