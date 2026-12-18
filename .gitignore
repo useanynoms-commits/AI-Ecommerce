@@ -78,6 +78,7 @@ Desktop.ini
 # dotenv environment variables
 .env
 .env.*
+!.env.example
 
 # SQLite database files
 *.db

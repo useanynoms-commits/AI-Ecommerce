@@ -17,95 +17,44 @@ A server-rendered storefront with a FastAPI API, SQL database, customer accounts
 | Payments | Checkout integration in `app/routers/checkout.py`; configure and verify the provider there before production |
 | Media | FastAPI `/uploads` static mount; uploaded files in local `uploads/` |
 
-## Run locally from scratch (Windows PowerShell)
+## First-time startup (Windows)
 
-This section starts the API and the server-rendered storefront in development mode. Keep the API and frontend running in two separate PowerShell windows. Prerequisites: Python 3.11 or later, Node.js 20 or later (npm is included with Node), and internet access for the first package installation. Redis is optional.
+This builds and runs the production storefront locally alongside the API. Install Python 3.11 or newer and Node.js 20 or newer first. Run the commands below in PowerShell from the project folder (the folder containing `app`, `frontend`, and `requirements.txt`). Internet access is needed to download the packages the first time.
 
-### 1. Open the project folder
+### 1. Install dependencies and build the storefront
 
-Open PowerShell in the repository root (the folder containing `app`, `frontend`, and `requirements.txt`). If you have not already cloned or extracted the project, do that first, then change into the extracted folder:
-
-```powershell
-Set-Location "C:\path\to\Ecommerce-App-main"
-```
-
-### 2. Create the Python environment and install the API packages
-
-Run these commands from the repository root:
+If `.env` already exists, leave it in place and omit the `Copy-Item` line below.
 
 ```powershell
 py -3 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-```
-
-If PowerShell blocks environment activation, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass` in that window and activate again. This only changes the current PowerShell process.
-
-### 3. Configure local environment variables
-
-Create `.env` from the safe template, then edit it:
-
-```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 Copy-Item .env.example .env
-notepad .env
-```
-
-Set a unique `SECRET_KEY` (generate one with `python -c "import secrets; print(secrets.token_urlsafe(48))"`). The local SQLite URL and frontend CORS origin can stay as shown in the template. Keep `.env` private; it contains local configuration and must not be committed or shared. Optional AI, Redis, email, and payment settings are only needed when using those features. Gemini can also be configured in Admin Studio → AI engine.
-
-### 4. Start the backend API
-
-In the first PowerShell window, still at the repository root with `.venv` activated, run:
-
-```powershell
-python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
-```
-
-Leave this window open. Confirm the API is running at [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health); interactive API docs are at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs). The application creates any missing SQLAlchemy tables during startup.
-
-### 5. Install and start the storefront
-
-Open a second PowerShell window. Go to the frontend directory and install from its lock file:
-
-```powershell
-Set-Location "C:\path\to\Ecommerce-App-main\frontend"
+Set-Location frontend
 npm ci
-npm run dev -- --host 127.0.0.1 --port 5174
+npm run build
+Set-Location ..
 ```
 
-Leave this window open and visit [http://localhost:5174](http://localhost:5174). React Router runs in framework mode with server-side rendering enabled. Its API client uses `http://localhost:8000` by default, so the backend must also be running.
+The example `.env` is ready for local use; no extra configuration is needed to start the app. It uses a local SQLite database and a local-only signing key. Do not use the example key for a public deployment. Redis and AI credentials are optional.
 
-### 6. (Optional) Add demo products or an administrator
+### 2. Start the API and storefront
 
-Run these from a third PowerShell window at the repository root with the Python environment activated. Seed the sample catalog with:
+Open two PowerShell windows in the project folder. In the first window, start the API:
 
 ```powershell
-python scripts/seed_database.py
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Create an admin account with:
+In the second window, start the built storefront:
 
 ```powershell
-python -m app.scripts.create_admin admin@example.com "Use-A-Unique-Long-Password"
+Set-Location frontend
+npm run start
 ```
 
-Replace the example email and password with your own local credentials. See [Admin accounts](#admin-accounts) for how the bootstrap command handles existing accounts.
+Open [http://localhost:3000](http://localhost:3000). The API health check is at [http://localhost:8000/health](http://localhost:8000/health). Keep both windows open while using the app; press `Ctrl+C` in each window to stop the servers. The API creates the local SQLite database and its tables on startup.
 
-### 7. Stop the local servers
-
-Press `Ctrl+C` in each server window. The SQLite database is stored in `shopwave.db` in the repository root; keep or back it up if you want to preserve local data.
-
-### Use different local ports
-
-The defaults are API `8000` and storefront `5174`. For example, to move the API to `8001`, start it with `--port 8001`, then create `frontend/.env` containing `VITE_API_URL=http://localhost:8001` and restart Vite. To move the storefront to `5175`, use `--port 5175` in the Vite command and change the backend `.env` value to `CORS_ORIGINS=http://localhost:5175`. Vite's configured default port is strict, so use the explicit port command above.
-
-### Troubleshooting
-
-- **`ModuleNotFoundError: No module named 'app'`:** run Uvicorn from the repository root, not from `frontend`, and activate the root `.venv` first.
-- **Port already in use:** stop the existing process or choose another port and update `VITE_API_URL`/`CORS_ORIGINS` to match.
-- **The storefront loads but API requests fail:** check the API health URL, confirm `VITE_API_URL` points to the API, then ensure `CORS_ORIGINS` contains the storefront's exact origin including its port.
-- **AI chat is unavailable:** the storefront works without an AI key. Configure a valid Gemini key in Admin Studio → AI engine; AI calls also require network access.
-- **Redis is not installed:** basic local use still works. Without Redis, anonymous cart and wishlist data uses process-local memory and is not durable across restarts or multiple workers.
+To rebuild after frontend changes, run `npm run build` again from `frontend` before starting the storefront.
 
 ## Production build and deployment
 

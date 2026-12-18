@@ -4,11 +4,15 @@ React + Vite + Tailwind + Zustand client for the Shopwave FastAPI backend.
 
 ## Setup
 
+For the complete first-time setup, including the API, see the [root README](../README.md#first-time-startup-windows). From this folder, install the frontend packages, build the production storefront, and start it with:
+
 ```bash
-npm install
-cp .env.example .env       # edit VITE_API_URL if backend isn't on :8000
-npm run dev                # http://localhost:5173
+npm ci
+npm run build
+npm run start
 ```
+
+The storefront is available at http://localhost:3000. The API must also be running at http://localhost:8000.
 
 ## Features
 
@@ -41,5 +45,6 @@ npm run dev                # http://localhost:5173
 ## Build
 
 ```bash
-npm run build && npm run preview
+npm run build
+npm run start
 ```
