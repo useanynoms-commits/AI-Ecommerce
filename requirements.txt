@@ -15,3 +15,4 @@ groq
 sentence-transformers
 faiss-cpu
 numpy
+psycopg2-binary
