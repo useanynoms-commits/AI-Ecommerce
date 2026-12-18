@@ -200,6 +200,7 @@ _FAQ_PATTERNS = (
 )
 _NON_CATALOG_INTENT = re.compile(r"\b(order|tracking|track|coupon|discount|refund|return policy|shipping|delivery|payment|warranty|privacy)\b", re.I)
 _CATALOG_INTENT = re.compile(r"\b(find|show|search|looking for|recommend|suggest|need|want|sell|browse|product|products|buy|shop|price|cost|stock|available|in stock)\b", re.I)
+_COMPLEX_INTENT = re.compile(r"\b(and|or|under|below|above|between|less|more|compare|versus|vs|budget|cheapest|best|if|also)\b", re.I)
 
 
 def _fast_faq_answer(user_message: str) -> str | None:
@@ -405,13 +406,13 @@ def run_agent(user_message: str, history: list[dict], db, user=None, llm_options
     if faq_answer:
         return {"reply": faq_answer, "sources": []}
 
-    # Catalog retrieval is local and deterministic. Preload a compact memory map
-    # before the model call so product discovery needs one Gemini round trip,
-    # instead of a tool-call request followed by a second answer request.
-    if _CATALOG_INTENT.search(user_message) and not _NON_CATALOG_INTENT.search(user_message):
-        products = rag.retrieve_products(db, user_message, k=5, fast=True)
-        if products:
-            context = rag.format_product_context(products)
+    # Search even when the customer only names an item, such as "some tshirts".
+    # Complex requests retain tool access for follow-up searches and comparisons.
+    products = []
+    if not _NON_CATALOG_INTENT.search(user_message):
+        products = rag.retrieve_products(db, user_message, k=8, fast=True)
+        if products and not _COMPLEX_INTENT.search(user_message) and len(user_message.split()) <= 12:
+            context = rag.format_product_context(products[:5])
             catalog_prompt = (
                 SYSTEM_PROMPT
                 + "\n\n## Retrieved local catalog memory\n"
@@ -424,16 +425,28 @@ def run_agent(user_message: str, history: list[dict], db, user=None, llm_options
                 *history[-6:],
                 {"role": "user", "content": user_message},
             ]
-            out = llm.chat(messages, temperature=0.2, max_tokens=256, **(llm_options or {}))
-            return {"reply": out.get("content") or "I found these items in the catalog.", "sources": _product_sources(products)}
+            try:
+                out = llm.chat(messages, temperature=0.2, max_tokens=512, **(llm_options or {}))
+                reply = out.get("content")
+            except RuntimeError:
+                reply = None
+            if not reply:
+                reply = "Here are matching catalog items:\n" + "\n".join(
+                    f"- [{p.name}](#{p.id}) — ₹{p.price}, {'in stock' if p.stock > 0 else 'out of stock'}"
+                    for p in products[:5]
+                )
+            return {"reply": reply, "sources": _product_sources(products[:5])}
 
     auth_note = f"\n\n[Context: user is logged in as {user.email} (id={user.id}).]" if user else "\n\n[Context: user is anonymous.]"
     messages = [
-        {"role": "system", "content": SYSTEM_PROMPT + auth_note},
+        {"role": "system", "content": SYSTEM_PROMPT + auth_note + (
+            "\n\nRetrieved catalog records for this request:\n" + rag.format_product_context(products)
+            if products else ""
+        )},
         *history[-6:],
         {"role": "user", "content": user_message},
     ]
-    sources = []
+    sources = _product_sources(products)
     llm_options = llm_options or {}
 
     for _ in range(5):  # max tool-call iterations
@@ -441,7 +454,7 @@ def run_agent(user_message: str, history: list[dict], db, user=None, llm_options
         tool_calls = out.get("tool_calls") or []
 
         if not tool_calls:
-            return {"reply": out["content"] or "I'm not sure how to help with that — could you rephrase?", "sources": sources}
+            return {"reply": out["content"] or "I'm not sure how to help with that — could you rephrase?", "sources": list({s["id"]: s for s in sources}.values())[:8]}
 
         # Append the assistant turn that requested tool calls
         messages.append({

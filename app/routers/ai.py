@@ -227,11 +227,11 @@ def chat(
     prior = (
         db.query(models.ChatMessage)
         .filter(models.ChatMessage.session_id == session_id)
-        .order_by(models.ChatMessage.id.asc())
+        .order_by(models.ChatMessage.id.desc())
         .limit(20)
         .all()
     )
-    history = [{"role": m.role, "content": m.content} for m in prior if m.role in ("user", "assistant")]
+    history = [{"role": m.role, "content": m.content} for m in reversed(prior) if m.role in ("user", "assistant")]
 
     # Persist user message
     db.add(models.ChatMessage(
@@ -242,7 +242,10 @@ def chat(
     ))
     db.commit()
 
-    result = agent.run_agent(payload.message, history, db, user, llm_options=options)
+    try:
+        result = agent.run_agent(payload.message, history, db, user, llm_options=options)
+    except RuntimeError:
+        raise HTTPException(503, "The AI provider could not complete this request. Please try again later.")
 
     db.add(models.ChatMessage(
         user_id=user.id if user else None,

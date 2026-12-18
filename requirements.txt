@@ -8,4 +8,5 @@ python-dotenv
 python-multipart
 email-validator
 httpx
+groq
 psycopg[binary]

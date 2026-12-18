@@ -1,11 +1,13 @@
 """Retrieval helpers used by the chatbot for grounded answers (RAG)."""
+import re
+
 from app.models import models
 from app.ai import catalog_memory, embeddings
 
 
 def retrieve_products(db, query: str, k: int = 5, *, fast: bool = False):
     """Retrieve from the warm catalog memory first; use vectors only when needed."""
-    hits = catalog_memory.search(db, query, k=k)
+    hits = catalog_memory.search(db, query, k=max(k * 4, 20))
     if not hits and not fast:
         hits = embeddings.search(db, query, k=k)
     if not hits:
@@ -16,8 +18,15 @@ def retrieve_products(db, query: str, k: int = 5, *, fast: bool = False):
         .filter(models.Product.id.in_(list(id_to_score.keys())))
         .all()
     )
-    products.sort(key=lambda p: -id_to_score.get(p.id, 0))
-    return products
+    # Apply explicit price and availability constraints to current database values.
+    ceiling = re.search(r"\b(?:under|below|less than|up to|at most)\s*(?:₹|rs\.?|inr|\$)?\s*([\d,]+(?:\.\d+)?)", query, re.I)
+    if ceiling:
+        limit = float(ceiling.group(1).replace(",", ""))
+        products = [p for p in products if p.price <= limit]
+    if re.search(r"\b(?:in stock|available now)\b", query, re.I):
+        products = [p for p in products if (p.stock or 0) > 0]
+    products.sort(key=lambda p: (-id_to_score.get(p.id, 0), p.id))
+    return products[:max(1, min(k, 40))]
 
 
 def format_product_context(products) -> str:
@@ -27,6 +36,6 @@ def format_product_context(products) -> str:
     for p in products:
         lines.append(
             f"- [#{p.id}] {p.name} | ₹{p.price} | stock {p.stock} | "
-            f"{(p.description or '')[:140]}"
+            f"{(p.description or '')[:300]}"
         )
     return "\n".join(lines)

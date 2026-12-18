@@ -3,6 +3,7 @@ import json
 import os
 import logging
 import uuid
+import time
 from typing import Iterable, Optional
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
@@ -20,17 +21,16 @@ GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 GEMINI_DEFAULT_MODEL = "auto"
 GEMINI_FALLBACK_MODELS = (
-    "gemini-3.8-flash",
-    "gemini-3.7-flash",
-    "gemini-3.6-flash",
-    "gemini-3.5-flash",
+    "gemini-2.5-flash",
+    "gemini-2.5-pro",
 )
 GEMINI_CHAT_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 AUTO_MODEL_PREFERENCE = (
-    "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-2.5-pro",
 )
+_MODEL_CACHE = {}
 logger = logging.getLogger(__name__)
 
 
@@ -47,7 +47,11 @@ def _gemini_chat(messages, *, api_key, model, temperature, max_tokens, tools=Non
                 result = json.loads(message.get("content", "{}"))
             except (TypeError, json.JSONDecodeError):
                 result = {"result": message.get("content", "")}
-            contents.append({"role": "user", "parts": [{"functionResponse": {"name": message.get("name", "tool"), "response": result}}]})
+            part = {"functionResponse": {"name": message.get("name", "tool"), "response": result}}
+            if contents and contents[-1].get("_tool_response"):
+                contents[-1]["parts"].append(part)
+            else:
+                contents.append({"role": "user", "parts": [part], "_tool_response": True})
         elif role in ("user", "assistant", "model"):
             parts = []
             if message.get("content"):
@@ -59,14 +63,15 @@ def _gemini_chat(messages, *, api_key, model, temperature, max_tokens, tools=Non
                 except json.JSONDecodeError:
                     args = {}
                 if fn.get("name"):
-                    parts.append({"functionCall": {"name": fn["name"], "args": args}})
+                    part = {"functionCall": {"name": fn["name"], "args": args}}
+                    if tool_call.get("thought_signature"):
+                        part["thoughtSignature"] = tool_call["thought_signature"]
+                    parts.append(part)
             contents.append({"role": "model" if role in ("assistant", "model") else "user", "parts": parts or [{"text": " "}]})
 
-    generation_config = {"temperature": temperature, "maxOutputTokens": max_tokens}
-    if model.startswith("gemini-3."):
-        generation_config["thinkingConfig"] = {"thinkingLevel": "low"}
-    elif model.startswith("gemini-2.5-"):
-        generation_config["thinkingConfig"] = {"thinkingBudget": 0}
+    for content in contents:
+        content.pop("_tool_response", None)
+    generation_config = {"temperature": temperature, "maxOutputTokens": max(max_tokens, 4096)}
 
     body = {"contents": contents, "generationConfig": generation_config}
     if system:
@@ -89,7 +94,7 @@ def _gemini_chat(messages, *, api_key, model, temperature, max_tokens, tools=Non
         method="POST",
     )
     try:
-        with urlopen(request, timeout=60) as response:
+        with urlopen(request, timeout=20) as response:
             payload = json.loads(response.read().decode())
     except HTTPError as exc:
         detail = exc.read().decode(errors="replace")[:500]
@@ -106,7 +111,7 @@ def _gemini_chat(messages, *, api_key, model, temperature, max_tokens, tools=Non
     for part in parts:
         call = part.get("functionCall")
         if call and call.get("name"):
-            calls.append({"id": f"gemini_{uuid.uuid4().hex[:12]}", "type": "function", "function": {"name": call["name"], "arguments": json.dumps(call.get("args", {}))}})
+            calls.append({"id": f"gemini_{uuid.uuid4().hex[:12]}", "type": "function", "thought_signature": part.get("thoughtSignature"), "function": {"name": call["name"], "arguments": json.dumps(call.get("args", {}))}})
     if not text and not calls:
         finish_reason = candidates_out[0].get("finishReason") if candidates_out else None
         block_reason = (payload.get("promptFeedback") or {}).get("blockReason")
@@ -125,7 +130,7 @@ def list_models(db=None, *, api_key_override: Optional[str] = None) -> list[dict
             GEMINI_MODELS_URL,
             headers={"x-goog-api-key": api_key},
             params={"pageSize": 1000},
-            timeout=20,
+            timeout=5,
         )
         response.raise_for_status()
         payload = response.json()
@@ -145,19 +150,25 @@ def list_models(db=None, *, api_key_override: Optional[str] = None) -> list[dict
 
 
 def _auto_candidates(db=None, *, api_key_override: Optional[str] = None, configured: Optional[list[str]] = None) -> list[str]:
-    try:
-        available = {item["id"] for item in list_models(db, api_key_override=api_key_override)}
-    except Exception:
-        available = set()
-    # Prefer lightweight Gemini models when they are listed for this key, then
-    # use the admin's configured order, followed by other API-listed Flash models.
-    preferred = [model for model in AUTO_MODEL_PREFERENCE if not available or model in available]
-    preferred.extend(model for model in (configured or []) if model not in preferred and (not available or model in available))
-    preferred.extend(sorted(
-        model for model in available
-        if "flash" in model.lower() and model not in preferred
-    ))
-    return list(dict.fromkeys(preferred or list(configured or GEMINI_FALLBACK_MODELS)))
+    now = time.monotonic()
+    cached = _MODEL_CACHE.get(api_key_override)
+    if cached and now - cached[0] < 300:
+        available = cached[1]
+    else:
+        try:
+            available = {item["id"] for item in list_models(db, api_key_override=api_key_override)}
+            _MODEL_CACHE[api_key_override] = (now, available)
+        except RuntimeError:
+            _MODEL_CACHE[api_key_override] = (now, set())
+            available = set()
+    preferred = list(dict.fromkeys([*AUTO_MODEL_PREFERENCE, *(configured or [])]))
+    if available:
+        preferred = [model for model in preferred if model in available]
+        preferred.extend(sorted(model for model in available if model.startswith("gemini-")
+                                and ("flash" in model or "pro" in model)
+                                and not any(word in model for word in ("lite", "image", "audio", "tts", "live", "embedding"))
+                                and model not in preferred))
+    return preferred[:3] or list(GEMINI_FALLBACK_MODELS)
 
 
 def _retryable_model_error(exc: Exception) -> bool:
@@ -236,9 +247,14 @@ def chat(
         if selected_model == "auto":
             candidates = _auto_candidates(db, api_key_override=selected_key, configured=selected_fallbacks)
         else:
-            candidates = list(dict.fromkeys([selected_model, *(selected_fallbacks or [])]))
+            live_candidates = _auto_candidates(
+                db,
+                api_key_override=selected_key,
+                configured=[selected_model, *(selected_fallbacks or [])],
+            )
+            candidates = list(dict.fromkeys([selected_model, *live_candidates, *GEMINI_FALLBACK_MODELS]))
         failures = []
-        for candidate in candidates:
+        for candidate in candidates[:3]:
             try:
                 result = _gemini_chat(messages, api_key=selected_key, model=candidate, temperature=temperature, max_tokens=max_tokens, tools=tools)
                 if candidate != selected_model:
@@ -249,6 +265,8 @@ def chat(
                 failures.append(f"{candidate}: {exc}")
                 if _is_invalid_api_key_error(exc):
                     raise RuntimeError("Google rejected the Gemini API key. Paste a valid key from Google AI Studio and retry.") from exc
+                if not _retryable_model_error(exc):
+                    raise RuntimeError("Gemini could not complete the request.") from exc
                 logger.warning("Gemini model %s failed; trying the next configured fallback", candidate)
         raise RuntimeError("All configured Gemini models failed. " + " | ".join(failures))
 

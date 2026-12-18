@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
-from .database import engine
+from .database import engine, SessionLocal
 from .models import models
 from .routers import (
     auth,
@@ -39,6 +39,9 @@ default_origins = [
     "http://localhost:5173",
     "http://localhost:5174",
     "http://localhost:3000",
+    "http://127.0.0.1:5173",
+    "http://127.0.0.1:5174",
+    "http://127.0.0.1:3000",
     "https://ecomminutes.netlify.app",
 ]
 configured_origins = [
@@ -68,6 +71,20 @@ else:
 uploads_dir = Path("uploads")
 uploads_dir.mkdir(exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=str(uploads_dir)), name="uploads")
+
+
+@app.on_event("startup")
+def warm_ai_catalog_memory():
+    """Build the in-process product search map before the first chat request."""
+    db = SessionLocal()
+    try:
+        from .ai.catalog_memory import refresh
+        count = refresh(db)
+        print(f"[ai] Catalog search memory ready with {count} products")
+    except Exception as exc:
+        print(f"[ai] Catalog search memory will build on first search: {exc}")
+    finally:
+        db.close()
 
 
 @app.get("/health", tags=["Meta"])

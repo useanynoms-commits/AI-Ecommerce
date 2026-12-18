@@ -21,6 +21,13 @@ _STOP = {
     "me", "my", "of", "on", "or", "please", "product", "products", "recommend",
     "search", "show", "some", "suggest", "the", "these", "this", "to", "want", "with",
 }
+_NORMALIZE = {
+    "tshirt": "shirt", "tshirts": "shirt", "tee": "shirt", "tees": "shirt",
+    "shirts": "shirt", "pants": "trousers", "pant": "trousers",
+    "hoodies": "hoodie", "sneakers": "sneaker", "shoes": "shoe",
+    "headphones": "headphone", "earbuds": "earbud", "bags": "bag",
+    "laptops": "laptop", "watches": "watch",
+}
 _SYNONYMS = {
     "pants": ("trousers", "jeans", "chinos", "joggers"),
     "trousers": ("pants", "jeans", "chinos"),
@@ -46,7 +53,8 @@ _TTL_SECONDS = 30.0
 
 
 def _tokens(value: str) -> list[str]:
-    return [token for token in _TOKEN_RE.findall((value or "").lower()) if token not in _STOP]
+    value = re.sub(r"\bt[\s-]+shirts?\b", "shirt", (value or "").lower())
+    return [_NORMALIZE.get(token, token) for token in _TOKEN_RE.findall(value) if token not in _STOP]
 
 
 def refresh(db) -> int:

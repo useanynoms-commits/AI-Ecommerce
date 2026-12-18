@@ -13,11 +13,11 @@ router = APIRouter(prefix="/api/products", tags=["Products"])
 
 
 def _safe_reindex(db: Session):
-    """Refresh catalog retrieval after product mutations. Never raise to caller."""
+    """Refresh the lightweight catalog and invalidate optional vectors."""
     try:
         from app.ai import catalog_memory, embeddings
         catalog_memory.refresh(db)
-        embeddings.build_index(db)
+        embeddings.invalidate_index()
     except Exception as e:
         print(f"[product] reindex skipped: {e}")
 
