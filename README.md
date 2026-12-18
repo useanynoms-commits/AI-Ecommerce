@@ -56,6 +56,71 @@ Open [http://localhost:3000](http://localhost:3000). The API health check is at 
 
 To rebuild after frontend changes, run `npm run build` again from `frontend` before starting the storefront.
 
+## Free web deployment (Netlify + Render + Neon)
+
+This deploys the React Router storefront to Netlify, the FastAPI API to Render, and PostgreSQL to Neon. Netlify serves the storefront through its React Router serverless adapter; the API remains a separate Python service.
+
+### 1. Push the repository to GitHub
+
+Commit and push the project, including `netlify.toml`, `requirements.txt`, and the frontend lockfile. Do not commit `.env`; set production secrets in the hosting dashboards.
+
+### 2. Create a Neon database
+
+Create a PostgreSQL project on [Neon](https://neon.tech/) and copy its connection string. The API requirements include `psycopg2-binary` for PostgreSQL connections.
+
+### 3. Deploy the API on Render
+
+Create a Render **Web Service** from the repository with these settings:
+
+| Setting | Value |
+|---|---|
+| Root Directory | *(leave blank)* |
+| Runtime | Python |
+| Build Command | `pip install -r requirements.txt` |
+| Start Command | `uvicorn app.main:app --host 0.0.0.0 --port $PORT` |
+| Instance Type | Free |
+
+Add these environment variables in Render. Generate `SECRET_KEY` locally with `python -c "import secrets; print(secrets.token_urlsafe(48))"`; use this new value for deployment, not the local example key.
+
+| Variable | Value |
+|---|---|
+| `PYTHON_VERSION` | `3.12.11` |
+| `DATABASE_URL` | Neon connection string |
+| `SECRET_KEY` | Newly generated secret |
+| `ALGORITHM` | `HS256` |
+| `CORS_ORIGINS` | Add the Netlify site URL after step 4 |
+
+After deployment, note the API URL (for example, `https://your-api.onrender.com`) and confirm `/health` returns `{"status":"ok"}`.
+
+### 4. Deploy the storefront on Netlify
+
+Import the same GitHub repository as a Netlify site. The checked-in `netlify.toml` sets the `frontend` base directory and production build. In the Netlify environment settings, add both variables below with the Render API URL:
+
+| Variable | Value |
+|---|---|
+| `VITE_API_URL` | `https://your-api.onrender.com` |
+| `API_URL` | `https://your-api.onrender.com` |
+
+Deploy the site and note its URL (for example, `https://your-store.netlify.app`).
+
+### 5. Allow the storefront to call the API
+
+Set the Render `CORS_ORIGINS` environment variable to the exact Netlify origin, with no trailing slash, for example `https://your-store.netlify.app`. Save and redeploy the API.
+
+### 6. Add the sample catalog to Neon
+
+A new database has no products. From PowerShell in the repository root, temporarily point the local seed script at Neon and run it once:
+
+```powershell
+$env:DATABASE_URL = "<Neon connection string>"
+.\.venv\Scripts\python.exe scripts\seed_database.py
+Remove-Item Env:DATABASE_URL
+```
+
+The seed script inserts or updates the sample products. Do not pass `--wipe`.
+
+The free plans are suitable for a demo or small project: Render services sleep when idle, and Netlify pauses projects that reach the free plan's monthly credit limit. Files written to Render's local filesystem, including uploads, are temporary; uploaded product images need external object storage if they must persist.
+
 ## Production build and deployment
 
 1. Provision a supported Python runtime, Node.js runtime, persistent database, and a persistent media directory. Use HTTPS and a production-grade secret manager.
